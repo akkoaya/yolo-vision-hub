@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import gradio as gr
 
-from app.ui.components.model_selector import render_model_selector
+from app.ui.pages.training import build_training_page
 
 
 def create_gradio_app() -> gr.Blocks:
@@ -19,8 +19,7 @@ def create_gradio_app() -> gr.Blocks:
                 gr.Markdown("Datasets (TBD)")
 
             with gr.TabItem("Training"):
-                render_model_selector()
-                gr.Markdown("Training configuration (TBD)")
+                build_training_page()
 
             with gr.TabItem("Export"):
                 gr.Markdown("Export (TBD)")
@@ -32,4 +31,3 @@ def create_gradio_app() -> gr.Blocks:
                 gr.Markdown("Experiments (TBD)")
 
     return demo
-
