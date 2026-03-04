@@ -1,6 +1,76 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/training", tags=["training"])
 
+
+class TrainingJobCreateRequest(BaseModel):
+    model: str
+    task: str
+    dataset: str
+    device: str = "cpu"
+    params: dict[str, Any] = Field(default_factory=dict)
+    swanlab: dict[str, Any] | None = None
+
+
+@router.post("/jobs", status_code=202)
+async def create_job(payload: TrainingJobCreateRequest, request: Request) -> dict[str, Any]:
+    from app.services.training_service import create_training_job
+
+    settings = request.app.state.settings
+    try:
+        job = await create_training_job(
+            settings,
+            model=payload.model,
+            task=payload.task,
+            dataset=payload.dataset,
+            device=payload.device,
+            params=payload.params,
+            swanlab=payload.swanlab,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+    return {"job_id": job.job_id, "task_id": job.task_id, "status": job.status}
+
+
+@router.get("/jobs")
+async def list_jobs(request: Request, page: int = 1, page_size: int = 20) -> dict[str, Any]:
+    from app.services.training_service import list_jobs
+
+    settings = request.app.state.settings
+    return await list_jobs(settings, page=page, page_size=page_size)
+
+
+@router.get("/jobs/{job_id}")
+async def get_job(job_id: int, request: Request) -> dict[str, Any]:
+    from app.services.training_service import get_job
+
+    settings = request.app.state.settings
+    try:
+        return await get_job(settings, job_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+@router.post("/jobs/{job_id}/cancel", status_code=202)
+async def cancel_job(job_id: int, request: Request) -> dict[str, Any]:
+    from app.services.training_service import cancel_job
+
+    settings = request.app.state.settings
+    return await cancel_job(settings, job_id=job_id)
+
+
+@router.post("/jobs/{job_id}/resume", status_code=202)
+async def resume_job(job_id: int, request: Request) -> dict[str, Any]:
+    from app.services.training_service import resume_job
+
+    settings = request.app.state.settings
+    try:
+        return await resume_job(settings, job_id=job_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
