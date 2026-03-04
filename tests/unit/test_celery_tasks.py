@@ -12,6 +12,25 @@ from app.tasks.celery_app import celery_app
 import app.tasks.training_tasks as tasks_mod
 
 
+class _FakeRedis:
+    def __init__(self) -> None:
+        self.kv: dict[str, str] = {}
+
+    def get(self, key: str):  # type: ignore[no-untyped-def]
+        v = self.kv.get(key)
+        return v.encode("utf-8") if v is not None else None
+
+    def set(self, key: str, value: str, ex: int | None = None):  # type: ignore[no-untyped-def]
+        self.kv[key] = value
+        return True
+
+    def publish(self, channel: str, message: str):  # type: ignore[no-untyped-def]
+        return 1
+
+    def close(self) -> None:
+        return None
+
+
 def _setup_sqlite_db(db_path: Path) -> int:
     async def _run() -> int:
         engine = create_engine(f"sqlite+aiosqlite:///{db_path}")
@@ -69,6 +88,7 @@ def test_train_task_updates_db_status_and_releases_lock(tmp_path, monkeypatch) -
 
     # No-op pubsub.
     monkeypatch.setattr(tasks_mod, "_publish", lambda *args, **kwargs: None)
+    monkeypatch.setattr(tasks_mod, "_get_redis_sync", lambda *args, **kwargs: _FakeRedis())
 
     released = {"ok": False}
 
@@ -141,6 +161,7 @@ def test_export_task_creates_export_record(tmp_path, monkeypatch) -> None:
     celery_app.conf.task_eager_propagates = True
 
     monkeypatch.setattr(tasks_mod, "_publish", lambda *args, **kwargs: None)
+    monkeypatch.setattr(tasks_mod, "_get_redis_sync", lambda *args, **kwargs: _FakeRedis())
 
     export_file = tmp_path / "model.onnx"
     export_file.write_bytes(b"x" * 10)

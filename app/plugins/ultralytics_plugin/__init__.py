@@ -29,6 +29,25 @@ def add_swanlab_callback(model: Any, tracker: SwanLabTracker) -> None:
         logger.warning("Failed to add SwanLab callback: %s", e)
 
 
+def add_cancel_callback(model: Any, should_cancel) -> None:  # type: ignore[no-untyped-def]
+    """
+    Inject a cooperative cancellation hook (checked at epoch end).
+    """
+
+    def _on_train_epoch_end(trainer) -> None:  # type: ignore[no-untyped-def]
+        try:
+            if should_cancel():
+                setattr(trainer, "stop", True)
+        except Exception:
+            # Cancellation is best-effort; never crash training loop.
+            return
+
+    try:
+        model.add_callback("on_train_epoch_end", _on_train_epoch_end)
+    except Exception as e:
+        logger.warning("Failed to add cancel callback: %s", e)
+
+
 def _tolist(x: Any) -> Any:
     if x is None:
         return None
@@ -211,21 +230,31 @@ class UltralyticsPlugin(BaseTrainerPlugin):
         device: str = "cpu",
         params: dict[str, Any] | None = None,
         tracker: SwanLabTracker | None = None,
+        resume: bool = False,
+        checkpoint_path: str | None = None,
+        cancel_check=None,  # type: ignore[no-untyped-def]
         **kwargs: Any,
     ) -> Any:
         from ultralytics import YOLO
 
-        if model not in MODEL_WEIGHTS:
-            raise ValueError(f"Unsupported model '{model}'")
+        weights: str
+        if resume and checkpoint_path:
+            weights = checkpoint_path
+        else:
+            if model not in MODEL_WEIGHTS:
+                raise ValueError(f"Unsupported model '{model}'")
+            weights = MODEL_WEIGHTS[model]
 
-        weights = MODEL_WEIGHTS[model]
         yolo = YOLO(weights, task=task)
 
         if tracker is not None:
             add_swanlab_callback(yolo, tracker)
 
+        if cancel_check is not None:
+            add_cancel_callback(yolo, cancel_check)
+
         try:
-            train_kwargs = {**(params or {}), **kwargs, "data": data, "device": device}
+            train_kwargs = {**(params or {}), **kwargs, "data": data, "device": device, "resume": bool(resume)}
             return yolo.train(**train_kwargs)
         finally:
             if tracker is not None:

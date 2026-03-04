@@ -19,11 +19,19 @@ from app.plugins import PluginRegistry
 from app.tasks.celery_app import celery_app
 
 
+def _cancel_key(experiment_id: int) -> str:
+    return f"training:{experiment_id}:cancel"
+
+
+def _get_redis_sync(redis_url: str):  # type: ignore[no-untyped-def]
+    import redis
+
+    return redis.from_url(redis_url)
+
+
 def _publish(redis_url: str, channel: str, payload: dict[str, Any]) -> None:
     try:
-        import redis
-
-        r = redis.from_url(redis_url)
+        r = _get_redis_sync(redis_url)
         r.publish(channel, json.dumps(payload, ensure_ascii=False))
         r.close()
     except Exception:
@@ -105,6 +113,7 @@ def train_task(
     device: str = "cpu",
     params: dict[str, Any] | None = None,
     swanlab: dict[str, Any] | None = None,
+    resume: bool = False,
 ) -> dict[str, Any]:
     settings = get_settings()
     db_url = settings.database_url
@@ -114,8 +123,13 @@ def train_task(
     asyncio.run(_update_experiment_status(db_url, experiment_id, "running"))
     _publish(redis_url, f"training:{experiment_id}:logs", {"event": "started", "task_id": task_id})
 
+    r = None
     lock_manager = None
     try:
+        r = _get_redis_sync(redis_url)
+        cancel_key = _cancel_key(experiment_id)
+        cancel_check = lambda: bool(r.get(cancel_key))  # noqa: E731
+
         if device.startswith("cuda"):
             lock_manager, acquired = asyncio.run(_acquire_gpu_lock(redis_url, device, task_id))
             if not acquired:
@@ -136,6 +150,14 @@ def train_task(
                 mode=str(swanlab.get("mode")),
             )
 
+        checkpoint_path = None
+        if resume:
+            run_dir = (params or {}).get("project", "runs")
+            run_name = (params or {}).get("name", f"exp_{experiment_id}")
+            checkpoint_path = os.path.join(str(run_dir), str(run_name), "weights", "last.pt")
+            if not os.path.exists(checkpoint_path):
+                raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
+
         plugin = PluginRegistry().get_by_model(model)
         result = plugin.train(
             model=model,
@@ -144,7 +166,15 @@ def train_task(
             device=device,
             params=params or {},
             tracker=tracker,
+            resume=resume,
+            checkpoint_path=checkpoint_path,
+            cancel_check=cancel_check,
         )
+
+        if cancel_check():
+            asyncio.run(_update_experiment_status(db_url, experiment_id, "cancelled"))
+            _publish(redis_url, f"training:{experiment_id}:logs", {"event": "cancelled", "task_id": task_id})
+            return {"task_id": task_id, "status": "cancelled", "result": result}
 
         asyncio.run(_update_experiment_status(db_url, experiment_id, "completed"))
         _publish(redis_url, f"training:{experiment_id}:logs", {"event": "completed", "task_id": task_id})
@@ -156,6 +186,11 @@ def train_task(
         _publish(redis_url, f"training:{experiment_id}:logs", {"event": "failed", "task_id": task_id, "error": str(e)})
         raise
     finally:
+        if r is not None:
+            try:
+                r.close()
+            except Exception:
+                pass
         if lock_manager is not None and device.startswith("cuda"):
             try:
                 asyncio.run(_release_gpu_lock(lock_manager, device, task_id))
@@ -168,6 +203,26 @@ def train_task(
                     asyncio.run(close())
                 except Exception:
                     pass
+
+
+@celery_app.task(bind=True, name="cancel_train_task")
+def cancel_train_task(
+    self: Task,
+    *,
+    experiment_id: int,
+    ttl_s: int = 60 * 60,
+) -> dict[str, Any]:
+    settings = get_settings()
+    db_url = settings.database_url
+    redis_url = settings.redis_url
+
+    r = _get_redis_sync(redis_url)
+    r.set(_cancel_key(experiment_id), "1", ex=int(ttl_s))
+    r.close()
+
+    asyncio.run(_update_experiment_status(db_url, experiment_id, "cancelling"))
+    _publish(redis_url, f"training:{experiment_id}:logs", {"event": "cancel_requested"})
+    return {"experiment_id": experiment_id, "status": "cancelling"}
 
 
 @celery_app.task(bind=True, name="export_task")
