@@ -70,11 +70,12 @@ async def _update_experiment_status(database_url: str, experiment_id: int, statu
 async def _create_export_record(
     database_url: str,
     *,
+    export_record_id: int | None = None,
     experiment_id: int,
     format: str,
     file_path: str,
     export_params: dict[str, Any] | None = None,
-) -> None:
+) -> int:
     engine = create_engine(database_url)
     session_maker = create_session_maker(engine)
     async with engine.begin() as conn:
@@ -86,18 +87,33 @@ async def _create_export_record(
     except Exception:
         pass
 
+    export_id: int
     async with session_maker() as session:
-        record = ExportRecord(
-            experiment_id=experiment_id,
-            format=format,
-            file_path=file_path,
-            file_size=file_size,
-            export_params_json=export_params or {},
-        )
-        session.add(record)
+        record = None
+        if export_record_id is not None:
+            record = await session.get(ExportRecord, export_record_id)
+
+        if record is None:
+            record = ExportRecord(
+                experiment_id=experiment_id,
+                format=format,
+                file_path=file_path,
+                file_size=file_size,
+                export_params_json=export_params or {},
+            )
+            session.add(record)
+        else:
+            record.experiment_id = experiment_id
+            record.format = format
+            record.file_path = file_path
+            record.file_size = file_size
+            record.export_params_json = export_params or {}
+
         await session.commit()
+        export_id = int(record.id)
 
     await engine.dispose()
+    return export_id
 
 
 async def _acquire_gpu_lock(redis_url: str, device: str, token: str) -> tuple[GpuLockManager, bool]:
@@ -267,6 +283,7 @@ def export_task(
     self: Task,
     *,
     experiment_id: int,
+    export_record_id: int | None = None,
     model: str,
     format: str,
     params: dict[str, Any] | None = None,
@@ -276,9 +293,37 @@ def export_task(
     redis_url = settings.redis_url
     task_id = str(getattr(self.request, "id", "")) or model
 
-    plugin = PluginRegistry().get_by_model(model)
-    path = plugin.export(model=model, format=format, params=params or {})
-    asyncio.run(_create_export_record(db_url, experiment_id=experiment_id, format=format, file_path=path, export_params=params))
+    try:
+        plugin = PluginRegistry().get_by_model(model)
+        path = plugin.export(model=model, format=format, params=params or {})
+        export_id = asyncio.run(
+            _create_export_record(
+                db_url,
+                export_record_id=export_record_id,
+                experiment_id=experiment_id,
+                format=format,
+                file_path=path,
+                export_params={**(params or {}), "celery_task_id": task_id, "status": "completed"},
+            )
+        )
 
-    _publish(redis_url, f"export:{experiment_id}:logs", {"event": "completed", "task_id": task_id, "path": path})
-    return {"task_id": task_id, "status": "completed", "path": path}
+        _publish(redis_url, f"export:{experiment_id}:logs", {"event": "completed", "task_id": task_id, "path": path})
+        return {"task_id": task_id, "status": "completed", "job_id": export_id, "path": path}
+    except Exception as e:
+        if export_record_id is not None:
+            try:
+                asyncio.run(
+                    _create_export_record(
+                        db_url,
+                        export_record_id=export_record_id,
+                        experiment_id=experiment_id,
+                        format=format,
+                        file_path="",
+                        export_params={**(params or {}), "celery_task_id": task_id, "status": "failed", "error": str(e)},
+                    )
+                )
+            except Exception:
+                pass
+
+        _publish(redis_url, f"export:{experiment_id}:logs", {"event": "failed", "task_id": task_id, "error": str(e)})
+        raise
