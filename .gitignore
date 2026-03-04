@@ -11,3 +11,6 @@ venv/
 
 build/
 dist/
+
+logs/
+*.log
