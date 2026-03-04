@@ -5,6 +5,17 @@ from typing import Any
 
 
 class BaseTrainerPlugin(ABC):
+    def check_dependencies(self) -> tuple[bool, str | None]:
+        """
+        Optional dependency self-check at registration time.
+
+        Returns:
+        - (True, None) when dependencies are satisfied
+        - (False, <actionable message>) when dependencies are missing
+        """
+
+        return True, None
+
     @abstractmethod
     def get_supported_models(self) -> list[str]:
         raise NotImplementedError
@@ -32,4 +43,3 @@ class BaseTrainerPlugin(ABC):
     @abstractmethod
     def predict(self, **kwargs: Any) -> Any:
         raise NotImplementedError
-

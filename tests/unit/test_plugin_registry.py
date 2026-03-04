@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+import logging
 
 from app.plugins import BaseTrainerPlugin, PluginNotFoundError, PluginRegistry
 
@@ -74,3 +75,24 @@ def test_abc_enforced_at_instantiation() -> None:
     with pytest.raises(TypeError):
         _BadPlugin()
 
+
+def test_dependency_self_check_skips_plugin(caplog) -> None:
+    class _MissingDepsPlugin(_DummyPlugin):
+        def get_supported_models(self) -> list[str]:
+            return ["missingdeps-model"]
+
+        def check_dependencies(self) -> tuple[bool, str | None]:
+            return False, "pip install yolo26-vision-hub[ultralytics]"
+
+    registry = PluginRegistry()
+    registry.clear()
+
+    with caplog.at_level(logging.WARNING):
+        registry.register(_MissingDepsPlugin())
+        registry.register(_DummyPlugin())
+
+    assert "Skipping plugin" in caplog.text
+    assert "pip install yolo26-vision-hub[ultralytics]" in caplog.text
+    assert registry.get_by_model("yolo26n").__class__ is _DummyPlugin
+    with pytest.raises(PluginNotFoundError):
+        registry.get_by_model("missingdeps-model")

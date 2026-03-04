@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 
 from app.plugins.base import BaseTrainerPlugin
+
+
+logger = logging.getLogger(__name__)
 
 
 class PluginNotFoundError(LookupError):
@@ -29,6 +33,19 @@ class PluginRegistry:
         self._index.by_task.clear()
 
     def register(self, plugin: BaseTrainerPlugin) -> None:
+        try:
+            ok, message = plugin.check_dependencies()
+        except (ImportError, ModuleNotFoundError) as e:
+            ok, message = False, str(e)
+
+        if not ok:
+            logger.warning(
+                "Skipping plugin %s due to missing dependencies: %s",
+                plugin.__class__.__name__,
+                message or "unspecified",
+            )
+            return
+
         for model in plugin.get_supported_models():
             if model in self._index.by_model:
                 raise ValueError(f"Model '{model}' already registered")
@@ -55,4 +72,3 @@ class PluginRegistry:
             seen.add(id(plugin))
             plugins.append(plugin)
         return plugins
-
