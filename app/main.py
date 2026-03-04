@@ -78,13 +78,14 @@ def mount_gradio(app: FastAPI) -> FastAPI:
         logger.warning("Gradio is unavailable; skipping UI mount")
         return app
 
-    with gr.Blocks(title="YOLO26 Vision Hub", analytics_enabled=False) as demo:
-        gr.Markdown("# YOLO26 Vision Hub\n\nUI is not initialized yet.")
+    from app.ui.app import create_gradio_app
 
-    return gr.mount_gradio_app(app, demo, path="/ui")
+    demo = create_gradio_app()
+
+    return gr.mount_gradio_app(app, demo, path="/")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, mount_ui: bool = True) -> FastAPI:
     settings = settings or get_settings()
 
     @asynccontextmanager
@@ -206,7 +207,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 pass
 
     app.include_router(api_router)
-    app = mount_gradio(app)
+    if mount_ui:
+        app = mount_gradio(app)
     return app
 
 

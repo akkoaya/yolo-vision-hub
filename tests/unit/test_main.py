@@ -15,7 +15,7 @@ def test_health_ok_shape(monkeypatch) -> None:
     monkeypatch.setattr(main, "check_redis", _always_true)
 
     settings = Settings(_env_file=(), cors_origins=["https://example.com"])
-    app = main.create_app(settings=settings)
+    app = main.create_app(settings=settings, mount_ui=False)
 
     with TestClient(app) as client:
         res = client.get("/health")
@@ -29,7 +29,7 @@ def test_cors_headers(monkeypatch) -> None:
 
     origin = "https://cors.example"
     settings = Settings(_env_file=(), cors_origins=[origin])
-    app = main.create_app(settings=settings)
+    app = main.create_app(settings=settings, mount_ui=False)
 
     with TestClient(app) as client:
         res = client.options(
@@ -44,7 +44,7 @@ def test_error_format_for_404(monkeypatch) -> None:
     monkeypatch.setattr(main, "check_db", _always_true)
     monkeypatch.setattr(main, "check_redis", _always_true)
 
-    app = main.create_app(settings=Settings(_env_file=()))
+    app = main.create_app(settings=Settings(_env_file=()), mount_ui=False)
     with TestClient(app) as client:
         res = client.get("/does-not-exist")
         assert res.status_code == 404
@@ -58,7 +58,7 @@ def test_error_format_for_500(monkeypatch) -> None:
     monkeypatch.setattr(main, "check_db", _always_true)
     monkeypatch.setattr(main, "check_redis", _always_true)
 
-    app = main.create_app(settings=Settings(_env_file=()))
+    app = main.create_app(settings=Settings(_env_file=()), mount_ui=False)
 
     def boom():  # type: ignore[no-untyped-def]
         raise RuntimeError("boom")
