@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.v1.router import api_router
 from app.config import Settings, get_settings
 from app.utils.logger import configure_logging
 
@@ -141,6 +142,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "redis": "connected" if redis_ok else "disconnected",
         }
 
+    app.include_router(api_router)
     app = mount_gradio(app)
     return app
 
