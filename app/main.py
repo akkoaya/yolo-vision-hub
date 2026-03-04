@@ -5,10 +5,11 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.websockets import WebSocketDisconnect
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.router import api_router
@@ -141,6 +142,68 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "db": "connected" if db_ok else "disconnected",
             "redis": "connected" if redis_ok else "disconnected",
         }
+
+    @app.websocket("/ws/training/{task_id}")
+    async def training_ws(websocket: WebSocket, task_id: str) -> None:
+        await websocket.accept()
+
+        import redis.asyncio as redis_async
+
+        redis_client = redis_async.from_url(settings.redis_url)
+        pubsub = redis_client.pubsub()
+        log_channel = f"training:{task_id}:logs"
+        metric_channel = f"training:{task_id}:metrics"
+        history_key = f"{log_channel}:history"
+
+        try:
+            history = await redis_client.lrange(history_key, -200, -1)
+            for item in history:
+                if isinstance(item, (bytes, bytearray)):
+                    item = item.decode("utf-8", errors="replace")
+                await websocket.send_text(str(item))
+
+            await pubsub.subscribe(log_channel, metric_channel)
+
+            while True:
+                pubsub_task = asyncio.create_task(
+                    pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+                )
+                recv_task = asyncio.create_task(websocket.receive())
+
+                done, pending = await asyncio.wait(
+                    {pubsub_task, recv_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                for t in pending:
+                    t.cancel()
+
+                if recv_task in done:
+                    msg = recv_task.result()
+                    if msg.get("type") == "websocket.disconnect":
+                        break
+
+                if pubsub_task in done:
+                    msg = pubsub_task.result()
+                    if msg and msg.get("type") == "message":
+                        data = msg.get("data")
+                        if isinstance(data, (bytes, bytearray)):
+                            data = data.decode("utf-8", errors="replace")
+                        await websocket.send_text(str(data))
+        except WebSocketDisconnect:
+            pass
+        finally:
+            try:
+                await pubsub.unsubscribe(log_channel, metric_channel)
+            except Exception:
+                pass
+            try:
+                await pubsub.close()
+            except Exception:
+                pass
+            try:
+                await redis_client.close()
+            except Exception:
+                pass
 
     app.include_router(api_router)
     app = mount_gradio(app)

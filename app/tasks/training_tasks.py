@@ -29,10 +29,21 @@ def _get_redis_sync(redis_url: str):  # type: ignore[no-untyped-def]
     return redis.from_url(redis_url)
 
 
-def _publish(redis_url: str, channel: str, payload: dict[str, Any]) -> None:
+def _publish(
+    redis_url: str,
+    channel: str,
+    payload: dict[str, Any],
+    *,
+    history_key: str | None = None,
+    max_history: int = 200,
+) -> None:
     try:
         r = _get_redis_sync(redis_url)
-        r.publish(channel, json.dumps(payload, ensure_ascii=False))
+        msg = json.dumps(payload, ensure_ascii=False)
+        r.publish(channel, msg)
+        if history_key is not None:
+            r.rpush(history_key, msg)
+            r.ltrim(history_key, -int(max_history), -1)
         r.close()
     except Exception:
         # Pub/sub is best-effort; streaming is implemented in PH09-01.
@@ -121,7 +132,11 @@ def train_task(
     task_id = str(getattr(self.request, "id", "")) or model
 
     asyncio.run(_update_experiment_status(db_url, experiment_id, "running"))
-    _publish(redis_url, f"training:{experiment_id}:logs", {"event": "started", "task_id": task_id})
+    log_channel = f"training:{task_id}:logs"
+    metric_channel = f"training:{task_id}:metrics"
+    log_history_key = f"{log_channel}:history"
+
+    _publish(redis_url, log_channel, {"event": "started", "task_id": task_id, "experiment_id": experiment_id}, history_key=log_history_key)
 
     r = None
     lock_manager = None
@@ -136,19 +151,41 @@ def train_task(
                 asyncio.run(_update_experiment_status(db_url, experiment_id, "queued"))
                 _publish(
                     redis_url,
-                    f"training:{experiment_id}:logs",
-                    {"event": "queued", "task_id": task_id},
+                    log_channel,
+                    {"event": "queued", "task_id": task_id, "experiment_id": experiment_id},
+                    history_key=log_history_key,
                 )
                 raise self.retry(countdown=5, max_retries=60)
 
         tracker = None
+        class _MetricsPublisher:
+            def __init__(self, base_tracker):  # type: ignore[no-untyped-def]
+                self._base = base_tracker
+
+            def log_metrics(self, metrics: dict[str, Any], *, step: int | None = None) -> None:
+                if self._base is not None:
+                    self._base.log_metrics(metrics, step=step)
+                _publish(
+                    redis_url,
+                    metric_channel,
+                    {"event": "metrics", "task_id": task_id, "step": step, "metrics": metrics},
+                    history_key=f"{metric_channel}:history",
+                )
+
+            def finish(self) -> None:
+                if self._base is not None:
+                    self._base.finish()
+
         if swanlab and swanlab.get("mode") and swanlab.get("mode") != "disabled":
-            tracker = SwanLabTracker(
+            base = SwanLabTracker(
                 project=str(swanlab.get("project") or "vision-hub"),
                 experiment_name=str(swanlab.get("experiment_name") or f"exp-{experiment_id}"),
                 config=dict(swanlab.get("config") or {}),
                 mode=str(swanlab.get("mode")),
             )
+            tracker = _MetricsPublisher(base)
+        else:
+            tracker = _MetricsPublisher(None)
 
         checkpoint_path = None
         if resume:
@@ -173,17 +210,17 @@ def train_task(
 
         if cancel_check():
             asyncio.run(_update_experiment_status(db_url, experiment_id, "cancelled"))
-            _publish(redis_url, f"training:{experiment_id}:logs", {"event": "cancelled", "task_id": task_id})
+            _publish(redis_url, log_channel, {"event": "cancelled", "task_id": task_id, "experiment_id": experiment_id}, history_key=log_history_key)
             return {"task_id": task_id, "status": "cancelled", "result": result}
 
         asyncio.run(_update_experiment_status(db_url, experiment_id, "completed"))
-        _publish(redis_url, f"training:{experiment_id}:logs", {"event": "completed", "task_id": task_id})
+        _publish(redis_url, log_channel, {"event": "completed", "task_id": task_id, "experiment_id": experiment_id}, history_key=log_history_key)
         return {"task_id": task_id, "status": "completed", "result": result}
     except Retry:
         raise
     except Exception as e:
         asyncio.run(_update_experiment_status(db_url, experiment_id, "failed"))
-        _publish(redis_url, f"training:{experiment_id}:logs", {"event": "failed", "task_id": task_id, "error": str(e)})
+        _publish(redis_url, log_channel, {"event": "failed", "task_id": task_id, "experiment_id": experiment_id, "error": str(e)}, history_key=log_history_key)
         raise
     finally:
         if r is not None:
@@ -221,7 +258,7 @@ def cancel_train_task(
     r.close()
 
     asyncio.run(_update_experiment_status(db_url, experiment_id, "cancelling"))
-    _publish(redis_url, f"training:{experiment_id}:logs", {"event": "cancel_requested"})
+    _publish(redis_url, f"training:{experiment_id}:logs", {"event": "cancel_requested", "experiment_id": experiment_id})
     return {"experiment_id": experiment_id, "status": "cancelling"}
 
 
