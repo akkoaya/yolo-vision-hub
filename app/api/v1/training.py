@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+
+from app.api.deps import require_role
 
 router = APIRouter(prefix="/training", tags=["training"])
 
@@ -18,7 +20,11 @@ class TrainingJobCreateRequest(BaseModel):
 
 
 @router.post("/jobs", status_code=202)
-async def create_job(payload: TrainingJobCreateRequest, request: Request) -> dict[str, Any]:
+async def create_job(
+    payload: TrainingJobCreateRequest,
+    request: Request,
+    _user=Depends(require_role("admin", "trainer")),  # type: ignore[no-untyped-def]
+) -> dict[str, Any]:
     from app.services.training_service import create_training_job
 
     settings = request.app.state.settings
@@ -39,7 +45,12 @@ async def create_job(payload: TrainingJobCreateRequest, request: Request) -> dic
 
 
 @router.get("/jobs")
-async def list_jobs(request: Request, page: int = 1, page_size: int = 20) -> dict[str, Any]:
+async def list_jobs(
+    request: Request,
+    page: int = 1,
+    page_size: int = 20,
+    _user=Depends(require_role("admin", "trainer", "readonly")),  # type: ignore[no-untyped-def]
+) -> dict[str, Any]:
     from app.services.training_service import list_jobs
 
     settings = request.app.state.settings
@@ -47,7 +58,11 @@ async def list_jobs(request: Request, page: int = 1, page_size: int = 20) -> dic
 
 
 @router.get("/jobs/{job_id}")
-async def get_job(job_id: int, request: Request) -> dict[str, Any]:
+async def get_job(
+    job_id: int,
+    request: Request,
+    _user=Depends(require_role("admin", "trainer", "readonly")),  # type: ignore[no-untyped-def]
+) -> dict[str, Any]:
     from app.services.training_service import get_job
 
     settings = request.app.state.settings
@@ -58,7 +73,11 @@ async def get_job(job_id: int, request: Request) -> dict[str, Any]:
 
 
 @router.post("/jobs/{job_id}/cancel", status_code=202)
-async def cancel_job(job_id: int, request: Request) -> dict[str, Any]:
+async def cancel_job(
+    job_id: int,
+    request: Request,
+    _user=Depends(require_role("admin", "trainer")),  # type: ignore[no-untyped-def]
+) -> dict[str, Any]:
     from app.services.training_service import cancel_job
 
     settings = request.app.state.settings
@@ -66,7 +85,11 @@ async def cancel_job(job_id: int, request: Request) -> dict[str, Any]:
 
 
 @router.post("/jobs/{job_id}/resume", status_code=202)
-async def resume_job(job_id: int, request: Request) -> dict[str, Any]:
+async def resume_job(
+    job_id: int,
+    request: Request,
+    _user=Depends(require_role("admin", "trainer")),  # type: ignore[no-untyped-def]
+) -> dict[str, Any]:
     from app.services.training_service import resume_job
 
     settings = request.app.state.settings

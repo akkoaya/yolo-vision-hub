@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     )
 
     jwt_secret: SecretStr = Field(default_factory=_generate_jwt_secret)
+    jwt_algorithm: str = "HS256"
+    jwt_access_token_exp_minutes: int = 15
+    jwt_refresh_token_exp_days: int = 7
+
+    bcrypt_rounds: int = 12
 
     swanlab_mode: Literal["cloud", "local", "disabled"] = "disabled"
     swanlab_api_key: SecretStr | None = None
