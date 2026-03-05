@@ -35,6 +35,59 @@ GPU 镜像基于 NVIDIA CUDA 运行时镜像；实际使用 GPU 需要主机已�
   - `./data`、`./logs`、`./runs` 会挂载到容器内用于保存数据/日志/训练输出
 - 生产环境建议显式设置 `JWT_SECRET`，否则服务重启会生成新密钥导致会话失效。
 
+## 本地开发调试
+
+前置条件：Python 3.10+，Docker（用于启动 Postgres/Redis）。
+
+### 1) 创建虚拟环境并安装依赖
+
+- Windows（PowerShell）：
+  - `py -3.10 -m venv .venv`
+  - `.\.venv\Scripts\Activate.ps1`
+- Linux/macOS：
+  - `python3.10 -m venv .venv`
+  - `source .venv/bin/activate`
+
+安装可编辑模式 + 开发依赖（含 FastAPI/Gradio/DB/Redis/Celery/Alembic）：
+
+- `python -m pip install -U pip`
+- `python -m pip install -e ".[fastapi,gradio,redis,sqlalchemy,celery,alembic,dev]"`
+
+可选（训练/推理与追踪能力）：
+
+- `python -m pip install -e ".[ultralytics,torch,swanlab]"`
+
+### 2) 启动 Postgres + Redis
+
+- `docker compose -f docker/docker-compose.yml up -d postgres redis`
+
+### 3) 配置环境变量并初始化数据库
+
+建议创建本地 `.env`（参考 `.env.example`），或临时设置环境变量，例如（PowerShell）：
+
+- `$env:ENVIRONMENT = "development"`
+- `$env:DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:5432/vision_hub"`
+- `$env:REDIS_URL = "redis://localhost:6379/0"`
+
+执行迁移：
+
+- `alembic upgrade head`
+
+### 4) 启动服务（热重载）
+
+- `uvicorn app.main:create_app --factory --reload --host 0.0.0.0 --port 7860`
+
+常用地址：
+
+- UI：`http://localhost:7860/`
+- API 文档：`http://localhost:7860/docs`
+- 健康检查：`http://localhost:7860/health`
+
+### 5) 启动 Celery worker（可选，用于异步任务）
+
+- Windows：`celery -A app.tasks.celery_app:celery_app worker -l info --pool=solo`
+- Linux/macOS：`celery -A app.tasks.celery_app:celery_app worker -l info`
+
 ## 配置说明（环境变量）
 
 所有可配置项见 `.env.example`，常见项包括：
@@ -45,4 +98,3 @@ GPU 镜像基于 NVIDIA CUDA 运行时镜像；实际使用 GPU 需要主机已�
 - `JWT_SECRET`：JWT 密钥（生产环境必配）
 - `SWANLAB_*`：实验记录（SwanLab）相关配置
 - `LOG_*`：日志级别与滚动文件配置
-
