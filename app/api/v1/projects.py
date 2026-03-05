@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.api.deps import require_role
@@ -19,6 +19,7 @@ class ProjectCreateRequest(BaseModel):
 async def create_project(
     payload: ProjectCreateRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     user=Depends(require_role("admin", "trainer")),  # type: ignore[no-untyped-def]
 ) -> dict[str, Any]:
     from app.services.project_service import create_project as create_project_svc
@@ -33,6 +34,16 @@ async def create_project(
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+    from app.services.audit_log_service import create_audit_log
+
+    background_tasks.add_task(
+        create_audit_log,
+        settings,
+        user_id=int(user.id),
+        action_type="project.create",
+        details={"project_id": int(res.project_id), "name": res.name},
+    )
     return res.__dict__
 
 
@@ -76,6 +87,7 @@ async def get_project(
 async def archive_project(
     project_id: int,
     request: Request,
+    background_tasks: BackgroundTasks,
     user=Depends(require_role("admin", "trainer")),  # type: ignore[no-untyped-def]
 ) -> dict[str, Any]:
     from app.services.project_service import archive_project as archive_project_svc
@@ -85,4 +97,14 @@ async def archive_project(
         res = await archive_project_svc(settings, owner_id=int(user.id), project_id=int(project_id))
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+
+    from app.services.audit_log_service import create_audit_log
+
+    background_tasks.add_task(
+        create_audit_log,
+        settings,
+        user_id=int(user.id),
+        action_type="project.archive",
+        details={"project_id": int(res.project_id)},
+    )
     return res.__dict__

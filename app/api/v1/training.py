@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.api.deps import require_role
@@ -23,7 +23,8 @@ class TrainingJobCreateRequest(BaseModel):
 async def create_job(
     payload: TrainingJobCreateRequest,
     request: Request,
-    _user=Depends(require_role("admin", "trainer")),  # type: ignore[no-untyped-def]
+    background_tasks: BackgroundTasks,
+    user=Depends(require_role("admin", "trainer")),  # type: ignore[no-untyped-def]
 ) -> dict[str, Any]:
     from app.services.training_service import create_training_job
 
@@ -41,6 +42,22 @@ async def create_job(
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 
+    from app.services.audit_log_service import create_audit_log
+
+    background_tasks.add_task(
+        create_audit_log,
+        settings,
+        user_id=int(user.id),
+        action_type="training.start",
+        details={
+            "job_id": int(job.job_id),
+            "task_id": str(job.task_id),
+            "model": payload.model,
+            "task": payload.task,
+            "dataset": payload.dataset,
+            "device": payload.device,
+        },
+    )
     return {"job_id": job.job_id, "task_id": job.task_id, "status": job.status}
 
 
@@ -76,24 +93,48 @@ async def get_job(
 async def cancel_job(
     job_id: int,
     request: Request,
-    _user=Depends(require_role("admin", "trainer")),  # type: ignore[no-untyped-def]
+    background_tasks: BackgroundTasks,
+    user=Depends(require_role("admin", "trainer")),  # type: ignore[no-untyped-def]
 ) -> dict[str, Any]:
     from app.services.training_service import cancel_job
 
     settings = request.app.state.settings
-    return await cancel_job(settings, job_id=job_id)
+    res = await cancel_job(settings, job_id=job_id)
+
+    from app.services.audit_log_service import create_audit_log
+
+    background_tasks.add_task(
+        create_audit_log,
+        settings,
+        user_id=int(user.id),
+        action_type="training.cancel",
+        details={"job_id": int(job_id)},
+    )
+    return res
 
 
 @router.post("/jobs/{job_id}/resume", status_code=202)
 async def resume_job(
     job_id: int,
     request: Request,
-    _user=Depends(require_role("admin", "trainer")),  # type: ignore[no-untyped-def]
+    background_tasks: BackgroundTasks,
+    user=Depends(require_role("admin", "trainer")),  # type: ignore[no-untyped-def]
 ) -> dict[str, Any]:
     from app.services.training_service import resume_job
 
     settings = request.app.state.settings
     try:
-        return await resume_job(settings, job_id=job_id)
+        res = await resume_job(settings, job_id=job_id)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+
+    from app.services.audit_log_service import create_audit_log
+
+    background_tasks.add_task(
+        create_audit_log,
+        settings,
+        user_id=int(user.id),
+        action_type="training.resume",
+        details={"job_id": int(job_id)},
+    )
+    return res

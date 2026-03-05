@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from app.api.deps import require_role
@@ -22,10 +22,11 @@ class BatchInferenceRequest(BaseModel):
 @router.post("/predict")
 async def predict(
     request: Request,
+    background_tasks: BackgroundTasks,
     model: str = Form(..., min_length=1, max_length=128),
     device: str = Form("cpu", min_length=1, max_length=64),
     image: UploadFile = File(...),
-    _user=Depends(require_role("admin", "trainer", "readonly")),  # type: ignore[no-untyped-def]
+    user=Depends(require_role("admin", "trainer", "readonly")),  # type: ignore[no-untyped-def]
 ) -> dict[str, Any]:
     from app.core.inferencer import load_image_bytes, predict_single_image
 
@@ -36,6 +37,15 @@ async def predict(
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 
+    from app.services.audit_log_service import create_audit_log
+
+    background_tasks.add_task(
+        create_audit_log,
+        request.app.state.settings,
+        user_id=int(user.id),
+        action_type="inference.predict",
+        details={"model": model, "device": device, "filename": image.filename, "bytes": len(data)},
+    )
     return {"model": model, "device": device, "prediction": prediction}
 
 
@@ -43,7 +53,8 @@ async def predict(
 async def batch(
     payload: BatchInferenceRequest,
     request: Request,
-    _user=Depends(require_role("admin", "trainer", "readonly")),  # type: ignore[no-untyped-def]
+    background_tasks: BackgroundTasks,
+    user=Depends(require_role("admin", "trainer", "readonly")),  # type: ignore[no-untyped-def]
 ) -> dict[str, Any]:
     from app.core.inferencer import run_batch_inference
 
@@ -59,6 +70,21 @@ async def batch(
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 
+    from app.services.audit_log_service import create_audit_log
+
+    background_tasks.add_task(
+        create_audit_log,
+        request.app.state.settings,
+        user_id=int(user.id),
+        action_type="inference.batch",
+        details={
+            "model": payload.model,
+            "device": payload.device,
+            "input_dir": payload.input_dir,
+            "output_dir": payload.output_dir,
+            "processed": int(result.processed),
+        },
+    )
     return {
         "model": payload.model,
         "device": payload.device,

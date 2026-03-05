@@ -202,3 +202,50 @@ async def list_experiments(
     total = len(items)
     items = items[offset : offset + page_size]
     return {"items": items, "page": page, "page_size": page_size, "total": total}
+
+
+async def get_experiments_by_ids(
+    settings: Settings,
+    *,
+    owner_id: int,
+    experiment_ids: list[int],
+) -> list[dict[str, Any]]:
+    await _ensure_schema(settings)
+
+    ids = [int(x) for x in experiment_ids if int(x) > 0]
+    if not ids:
+        return []
+
+    engine = create_engine(settings.database_url)
+    session_maker = create_session_maker(engine)
+    async with session_maker() as session:
+        q = (
+            select(Experiment)
+            .join(Project)
+            .where(Project.owner_id == int(owner_id), Experiment.id.in_(ids))
+            .order_by(Experiment.id.asc())
+        )
+        rows = (await session.execute(q)).scalars().all()
+
+        items: list[dict[str, Any]] = []
+        for e in rows:
+            cfg = dict(e.config_json or {})
+            items.append(
+                {
+                    "experiment_id": int(e.id),
+                    "project_id": int(e.project_id),
+                    "model": str(e.model_name),
+                    "task": str(e.task_type),
+                    "status": str(e.status),
+                    "config": cfg,
+                    "metrics": dict(e.metrics_json or {}),
+                    "created_at": e.created_at.isoformat() if e.created_at else None,
+                    "updated_at": e.updated_at.isoformat() if e.updated_at else None,
+                    "celery_task_id": str(cfg.get("celery_task_id") or "").strip() or None,
+                }
+            )
+
+    await engine.dispose()
+
+    by_id = {int(it["experiment_id"]): it for it in items}
+    return [by_id[i] for i in ids if i in by_id]

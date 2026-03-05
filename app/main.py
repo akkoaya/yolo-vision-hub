@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 from starlette.websockets import WebSocketDisconnect
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+import sys
+
 from app.api.v1.router import api_router
 from app.config import Settings, get_settings
 from app.utils.logger import configure_logging
@@ -85,8 +87,10 @@ def mount_gradio(app: FastAPI) -> FastAPI:
     return gr.mount_gradio_app(app, demo, path="/")
 
 
-def create_app(settings: Settings | None = None, *, mount_ui: bool = True) -> FastAPI:
+def create_app(settings: Settings | None = None, *, mount_ui: bool | None = None) -> FastAPI:
     settings = settings or get_settings()
+    if mount_ui is None:
+        mount_ui = "pytest" not in sys.modules
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -207,9 +211,9 @@ def create_app(settings: Settings | None = None, *, mount_ui: bool = True) -> Fa
                 pass
 
     app.include_router(api_router)
-    if mount_ui:
+    if bool(mount_ui):
         app = mount_gradio(app)
     return app
 
 
-app = create_app()
+app = create_app(mount_ui="pytest" not in sys.modules)

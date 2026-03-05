@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_user, require_role
@@ -56,7 +56,7 @@ class ApiKeyRevokeResponse(BaseModel):
 
 
 @router.post("/login", response_model=TokenPairResponse)
-async def login(payload: LoginRequest, request: Request) -> TokenPairResponse:
+async def login(payload: LoginRequest, request: Request, background_tasks: BackgroundTasks) -> TokenPairResponse:
     from app.services.auth_service import InvalidCredentialsError, authenticate, create_token_pair
 
     settings = request.app.state.settings
@@ -66,6 +66,16 @@ async def login(payload: LoginRequest, request: Request) -> TokenPairResponse:
         raise HTTPException(status_code=401, detail=str(e)) from e
 
     access, refresh = create_token_pair(settings, user_id=user.id)
+
+    from app.services.audit_log_service import create_audit_log
+
+    background_tasks.add_task(
+        create_audit_log,
+        settings,
+        user_id=int(user.id),
+        action_type="auth.login",
+        details={"username": user.username},
+    )
     return TokenPairResponse(access_token=access, refresh_token=refresh)
 
 
@@ -96,7 +106,8 @@ async def me(user=Depends(get_current_user)):  # type: ignore[no-untyped-def]
 async def register(
     payload: RegisterRequest,
     request: Request,
-    _admin=Depends(require_role("admin")),  # type: ignore[no-untyped-def]
+    background_tasks: BackgroundTasks,
+    admin=Depends(require_role("admin")),  # type: ignore[no-untyped-def]
 ) -> UserResponse:
     from app.services.auth_service import register_user
 
@@ -112,6 +123,15 @@ async def register(
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 
+    from app.services.audit_log_service import create_audit_log
+
+    background_tasks.add_task(
+        create_audit_log,
+        settings,
+        user_id=int(admin.id),
+        action_type="user.register",
+        details={"created_user_id": int(user.id), "created_username": user.username, "role": user.role},
+    )
     return UserResponse(
         id=user.id,
         username=user.username,
@@ -125,7 +145,8 @@ async def register(
 async def create_api_key(
     payload: ApiKeyCreateRequest,
     request: Request,
-    _admin=Depends(require_role("admin")),  # type: ignore[no-untyped-def]
+    background_tasks: BackgroundTasks,
+    admin=Depends(require_role("admin")),  # type: ignore[no-untyped-def]
 ) -> ApiKeyCreateResponse:
     from app.services.auth_service import generate_api_key
 
@@ -134,6 +155,16 @@ async def create_api_key(
         api_key = await generate_api_key(settings, user_id=payload.user_id)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+    from app.services.audit_log_service import create_audit_log
+
+    background_tasks.add_task(
+        create_audit_log,
+        settings,
+        user_id=int(admin.id),
+        action_type="user.create_api_key",
+        details={"user_id": int(payload.user_id)},
+    )
     return ApiKeyCreateResponse(api_key=api_key)
 
 
@@ -141,10 +172,21 @@ async def create_api_key(
 async def delete_api_key(
     api_key: str,
     request: Request,
-    _admin=Depends(require_role("admin")),  # type: ignore[no-untyped-def]
+    background_tasks: BackgroundTasks,
+    admin=Depends(require_role("admin")),  # type: ignore[no-untyped-def]
 ) -> ApiKeyRevokeResponse:
     from app.services.auth_service import revoke_api_key
 
     settings = request.app.state.settings
     revoked = await revoke_api_key(settings, api_key=api_key)
+
+    from app.services.audit_log_service import create_audit_log
+
+    background_tasks.add_task(
+        create_audit_log,
+        settings,
+        user_id=int(admin.id),
+        action_type="user.revoke_api_key",
+        details={"revoked": bool(revoked)},
+    )
     return ApiKeyRevokeResponse(revoked=bool(revoked))
