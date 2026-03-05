@@ -5,6 +5,7 @@ import gradio as gr
 from app.ui.pages.export import build_export_page
 from app.ui.pages.experiments import build_experiments_page
 from app.ui.pages.inference import build_inference_page
+from app.ui.pages.dashboard import build_dashboard_page
 from app.ui.pages.training import build_training_page
 from app.ui.pages.training_monitor import build_training_monitor_page
 
@@ -17,7 +18,7 @@ def create_gradio_app() -> gr.Blocks:
 
         with gr.Tabs():
             with gr.TabItem("Dashboard"):
-                gr.Markdown("Dashboard (TBD)")
+                build_dashboard_page()
 
             with gr.TabItem("Datasets"):
                 gr.Markdown("Datasets (TBD)")
