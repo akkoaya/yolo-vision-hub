@@ -1,5 +1,7 @@
 # YOLO26 Vision Hub
 
+[中文说明](README.zh-CN.md)
+
 Greenfield project: FastAPI backend + Gradio UI for training, exporting, and running inference on YOLO26 and other vision models.
 
 ## Docker (CPU)
