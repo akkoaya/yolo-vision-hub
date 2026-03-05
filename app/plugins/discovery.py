@@ -29,3 +29,32 @@ def discover_plugins() -> None:
     except Exception as e:
         logger.warning("Failed to discover Ultralytics plugin: %s", e)
 
+    try:
+        from app.plugins.mmdet_plugin import MMDetPlugin
+
+        try:
+            registry.register(MMDetPlugin())
+        except ValueError:
+            pass
+    except Exception as e:
+        logger.warning("Failed to discover MMDet plugin: %s", e)
+
+    try:
+        from app.plugins.mmseg_plugin import MMSegPlugin
+
+        try:
+            registry.register(MMSegPlugin())
+        except ValueError:
+            pass
+    except Exception as e:
+        logger.warning("Failed to discover MMSeg plugin: %s", e)
+
+    try:
+        from app.plugins.paddleocr_plugin import PaddleOCRPlugin
+
+        try:
+            registry.register(PaddleOCRPlugin())
+        except ValueError:
+            pass
+    except Exception as e:
+        logger.warning("Failed to discover PaddleOCR plugin: %s", e)

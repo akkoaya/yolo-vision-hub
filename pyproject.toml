@@ -28,6 +28,9 @@ sqlalchemy = ["SQLAlchemy>=2.0", "asyncpg>=0.20"]
 swanlab = ["swanlab"]
 torch = ["torch"]
 ultralytics = ["ultralytics>=8.4,<9"]
+mmdet = ["mmdet", "mmengine"]
+mmseg = ["mmsegmentation", "mmengine"]
+paddleocr = ["paddleocr", "paddlepaddle"]
 
 dev = [
   "pytest>=8.0",
