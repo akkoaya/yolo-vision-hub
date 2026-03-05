@@ -359,7 +359,7 @@ def build_experiments_page() -> None:
 
             metrics_df = gr.Dataframe(label="Core metrics", interactive=False, wrap=True)
             plot = gr.Plot(label="Overlay curves (loss + mAP)")
-            diff = gr.Code(label="Config diffs", language="diff")
+            diff = gr.Code(label="Config diffs")
             compare_info = gr.JSON(label="Info")
 
             async def _compare(owner: int, raw_ids: str):  # type: ignore[no-untyped-def]

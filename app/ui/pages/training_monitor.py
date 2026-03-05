@@ -211,15 +211,18 @@ def build_training_monitor_page() -> None:
         cancel = gr.Button("Cancel Training", variant="stop")
 
     status = gr.Textbox(label="Status", value="", interactive=False)
-    progress = gr.Slider(
-        label="Progress (%)",
-        minimum=0,
-        maximum=100,
-        value=0,
-        step=1,
-        interactive=False,
-        show_reset_button=False,
-    )
+    slider_kwargs = {
+        "label": "Progress (%)",
+        "minimum": 0,
+        "maximum": 100,
+        "value": 0,
+        "step": 1,
+        "interactive": False,
+    }
+    try:
+        progress = gr.Slider(**slider_kwargs, show_reset_button=False)
+    except TypeError:
+        progress = gr.Slider(**slider_kwargs)
     plot = gr.Plot(label="Loss / Metrics")
     logs = build_log_viewer(lines=18)
 
@@ -248,4 +251,3 @@ def build_training_monitor_page() -> None:
 
     cancel_result = gr.JSON(label="Cancel result")
     cancel.click(_cancel, inputs=[job_id], outputs=[cancel_result])
-
