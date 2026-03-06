@@ -9,6 +9,7 @@ import pandas as pd
 
 from app.config import Settings, get_settings
 from app.ui.components.metric_chart import extract_core_metrics, new_metrics_history, render_metrics_plot, update_metrics_history
+from app.ui.gradio_i18n import localize_choices, localize_headers, normalize_localized_value, t
 
 
 async def resolve_system_owner_id(settings: Settings) -> int:
@@ -304,36 +305,60 @@ def build_experiments_page() -> None:
     owner_id = gr.State(0)
 
     with gr.Tabs():
-        with gr.TabItem("Browse"):
+        with gr.TabItem(t("Browse")):
             with gr.Row():
-                project = gr.Number(label="Project id (optional)", precision=0)
+                project = gr.Number(label=t("Project id (optional)"), precision=0)
                 status = gr.Dropdown(
-                    label="Status",
-                    choices=["", "running", "completed", "failed", "queued", "cancelled", "cancelling"],
+                    label=t("Status"),
+                    choices=localize_choices(["", "running", "completed", "failed", "queued", "cancelled", "cancelling"]),
                     value="",
+                    allow_custom_value=True,
                 )
 
             with gr.Row():
-                model = gr.Textbox(label="Model (optional)")
-                task = gr.Dropdown(label="Task", choices=["", "detect", "segment", "pose", "classify", "obb"], value="")
+                model = gr.Textbox(label=t("Model (optional)"))
+                task = gr.Dropdown(
+                    label=t("Task"),
+                    choices=localize_choices(["", "detect", "segment", "pose", "classify", "obb"]),
+                    value="",
+                    allow_custom_value=True,
+                )
 
             with gr.Row():
-                metric_sort_key = gr.Textbox(label="Metric sort key (optional)", placeholder="e.g. metrics/mAP50-95(B)")
-                sort_order = gr.Dropdown(label="Sort order", choices=["desc", "asc"], value="desc")
-                refresh = gr.Button("Refresh", variant="primary")
+                metric_sort_key = gr.Textbox(label=t("Metric sort key (optional)"), placeholder=t("e.g. metrics/mAP50-95(B)"))
+                sort_order = gr.Dropdown(
+                    label=t("Sort order"),
+                    choices=localize_choices(["desc", "asc"]),
+                    value="desc",
+                    allow_custom_value=True,
+                )
+                refresh = gr.Button(t("Refresh"), variant="primary")
 
             table = gr.Dataframe(
-                headers=["experiment_id", "project_id", "model", "task", "status", "created_at", "updated_at", "metrics_json"],
+                headers=localize_headers(["experiment_id", "project_id", "model", "task", "status", "created_at", "updated_at", "metrics_json"]),
                 datatype=["number", "number", "str", "str", "str", "str", "str", "str"],
                 row_count=(0, "dynamic"),
                 col_count=(8, "fixed"),
                 interactive=False,
                 wrap=True,
             )
-            info = gr.JSON(label="Info")
+            info = gr.JSON(label=t("Info"))
 
             async def _refresh(owner: int, project_id: float | None, status_val: str, model_val: str, task_val: str, metric_key: str, order: str):  # type: ignore[no-untyped-def]
                 pid = int(project_id) if project_id is not None and project_id > 0 else None
+
+                allowed_status = ["", "running", "completed", "failed", "queued", "cancelled", "cancelling"]
+                normalized_status = normalize_localized_value(status_val, allowed_status)
+                status_val = normalized_status if isinstance(normalized_status, str) and normalized_status in allowed_status else ""
+
+                allowed_tasks = ["", "detect", "segment", "pose", "classify", "obb"]
+                normalized_task = normalize_localized_value(task_val, allowed_tasks)
+                task_val = normalized_task if isinstance(normalized_task, str) and normalized_task in allowed_tasks else ""
+
+                allowed_orders = ["desc", "asc"]
+                normalized_order = normalize_localized_value(order, allowed_orders)
+                order = normalized_order if isinstance(normalized_order, str) and normalized_order in allowed_orders else "desc"
+
                 rows, meta = await load_experiments(
                     settings,
                     owner_id=int(owner),
@@ -352,15 +377,15 @@ def build_experiments_page() -> None:
                 outputs=[table, info],
             )
 
-        with gr.TabItem("Compare"):
-            gr.Markdown("Enter 2+ experiment IDs to compare core metrics, overlay curves, and diff configs.")
-            exp_ids = gr.Textbox(label="Experiment IDs (comma separated)", placeholder="e.g. 12, 15, 19")
-            compare_btn = gr.Button("Compare", variant="primary")
+        with gr.TabItem(t("Compare")):
+            gr.Markdown(t("Enter 2+ experiment IDs to compare core metrics, overlay curves, and diff configs."))
+            exp_ids = gr.Textbox(label=t("Experiment IDs (comma separated)"), placeholder=t("e.g. 12, 15, 19"))
+            compare_btn = gr.Button(t("Compare"), variant="primary")
 
-            metrics_df = gr.Dataframe(label="Core metrics", interactive=False, wrap=True)
-            plot = gr.Plot(label="Overlay curves (loss + mAP)")
-            diff = gr.Code(label="Config diffs")
-            compare_info = gr.JSON(label="Info")
+            metrics_df = gr.Dataframe(label=t("Core metrics"), interactive=False, wrap=True)
+            plot = gr.Plot(label=t("Overlay curves (loss + mAP)"))
+            diff = gr.Code(label=t("Config diffs"))
+            compare_info = gr.JSON(label=t("Info"))
 
             async def _compare(owner: int, raw_ids: str):  # type: ignore[no-untyped-def]
                 resolved_owner = int(owner) if int(owner) != 0 else await resolve_system_owner_id(settings)
@@ -373,18 +398,18 @@ def build_experiments_page() -> None:
 
             compare_btn.click(_compare, inputs=[owner_id, exp_ids], outputs=[metrics_df, plot, diff, compare_info])
 
-        with gr.TabItem("Audit Logs"):
+        with gr.TabItem(t("Audit Logs")):
             with gr.Row():
-                page = gr.Number(label="Page", precision=0, value=1)
-                page_size = gr.Number(label="Page size", precision=0, value=50)
+                page = gr.Number(label=t("Page"), precision=0, value=1)
+                page_size = gr.Number(label=t("Page size"), precision=0, value=50)
 
             with gr.Row():
-                user_filter = gr.Number(label="User id (optional)", precision=0, value=0)
-                action_prefix = gr.Textbox(label="Action prefix (optional)", placeholder="e.g. training.")
-                audit_refresh = gr.Button("Refresh", variant="primary")
+                user_filter = gr.Number(label=t("User id (optional)"), precision=0, value=0)
+                action_prefix = gr.Textbox(label=t("Action prefix (optional)"), placeholder=t("e.g. training."))
+                audit_refresh = gr.Button(t("Refresh"), variant="primary")
 
-            logs_df = gr.Dataframe(label="Audit logs", interactive=False, wrap=True)
-            audit_info = gr.JSON(label="Info")
+            logs_df = gr.Dataframe(label=t("Audit logs"), interactive=False, wrap=True)
+            audit_info = gr.JSON(label=t("Info"))
 
             async def _audit(page_val: float, page_size_val: float, user_id_val: float, action_prefix_val: str):  # type: ignore[no-untyped-def]
                 uid = int(user_id_val) if user_id_val and user_id_val > 0 else None

@@ -3,8 +3,11 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
+import gradio as gr
+
 from app.config import Settings
 from app.ui.pages.training import (
+    build_training_page,
     infer_widget_kind,
     load_training_form_state,
     stash_training_form_state,
@@ -123,3 +126,13 @@ def test_submit_training_job_rejects_cloud_without_api_key(monkeypatch) -> None:
         )
     )
     assert "error" in res
+
+
+def test_training_page_task_dropdown_uses_localized_choices() -> None:
+    with gr.Blocks() as demo:
+        build_training_page()
+
+    task_dropdown = next(
+        comp for comp in demo.config["components"] if comp.get("type") == "dropdown" and comp["props"].get("value") == "detect"
+    )
+    assert [list(choice) for choice in task_dropdown["props"]["choices"]] == [["检测", "detect"]]

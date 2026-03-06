@@ -81,10 +81,11 @@ def mount_gradio(app: FastAPI) -> FastAPI:
         return app
 
     from app.ui.app import create_gradio_app
+    from app.ui.gradio_i18n import UI_I18N
 
     demo = create_gradio_app()
 
-    return gr.mount_gradio_app(app, demo, path="/")
+    return gr.mount_gradio_app(app, demo, path="/", i18n=UI_I18N)
 
 
 def create_app(settings: Settings | None = None, *, mount_ui: bool | None = None) -> FastAPI:

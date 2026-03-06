@@ -6,6 +6,7 @@ import gradio as gr
 
 from app.config import Settings, get_settings
 from app.plugins import PluginNotFoundError, PluginRegistry
+from app.ui.gradio_i18n import localize_headers, t, zh
 
 
 async def list_experiment_choices(settings: Settings, *, limit: int = 50) -> list[tuple[str, int]]:
@@ -17,7 +18,7 @@ async def list_experiment_choices(settings: Settings, *, limit: int = 50) -> lis
         job_id = int(item.get("job_id"))
         model = str(item.get("model") or "")
         status = str(item.get("status") or "")
-        label = f"#{job_id} {model} ({status})"
+        label = f"#{job_id} {model} ({zh(status)})"
         choices.append((label, job_id))
     return choices
 
@@ -106,44 +107,44 @@ def build_export_page() -> None:
     settings = get_settings()
 
     with gr.Row():
-        experiment = gr.Dropdown(label="Experiment", choices=[], type="value", allow_custom_value=False)
-        refresh_exps = gr.Button("Refresh experiments")
+        experiment = gr.Dropdown(label=t("Experiment"), choices=[], type="value", allow_custom_value=False)
+        refresh_exps = gr.Button(t("Refresh experiments"))
 
-    model_name = gr.Textbox(label="Model", interactive=False)
+    model_name = gr.Textbox(label=t("Model"), interactive=False)
 
     with gr.Row():
-        export_format = gr.Dropdown(label="Format", choices=[], value=None)
-        refresh_formats = gr.Button("Refresh formats")
+        export_format = gr.Dropdown(label=t("Format"), choices=[], value=None)
+        refresh_formats = gr.Button(t("Refresh formats"))
 
-    gr.Markdown("## Export Parameters")
+    gr.Markdown(t("## Export Parameters"))
     with gr.Row():
         imgsz = gr.Number(label="imgsz", value=640, precision=0)
         batch = gr.Number(label="batch", value=1, precision=0)
         half = gr.Checkbox(label="half", value=False)
         dynamic = gr.Checkbox(label="dynamic", value=False)
 
-    submit = gr.Button("Export", variant="primary")
-    submit_result = gr.JSON(label="Submit result")
-    export_job_id = gr.Number(label="Export job id", precision=0, interactive=False)
-    export_status = gr.JSON(label="Export status")
-    refresh_status = gr.Button("Refresh status")
+    submit = gr.Button(t("Export"), variant="primary")
+    submit_result = gr.JSON(label=t("Submit result"))
+    export_job_id = gr.Number(label=t("Export job id"), precision=0, interactive=False)
+    export_status = gr.JSON(label=t("Export status"))
+    refresh_status = gr.Button(t("Refresh status"))
 
-    gr.Markdown("## History")
+    gr.Markdown(t("## History"))
     history = gr.Dataframe(
-        headers=["job_id", "format", "status", "file_size", "created_at"],
+        headers=localize_headers(["job_id", "format", "status", "file_size", "created_at"]),
         datatype=["number", "str", "str", "number", "str"],
         row_count=0,
         col_count=(5, "fixed"),
         interactive=False,
         wrap=True,
     )
-    refresh_history = gr.Button("Refresh history")
+    refresh_history = gr.Button(t("Refresh"))
 
-    gr.Markdown("## Download")
+    gr.Markdown(t("## Download"))
     with gr.Row():
-        download_job_id = gr.Number(label="Export job id", precision=0)
-        download_btn = gr.Button("Get download file")
-    download_file = gr.File(label="Export file")
+        download_job_id = gr.Number(label=t("Export job id"), precision=0)
+        download_btn = gr.Button(t("Get download file"))
+    download_file = gr.File(label=t("Export file"))
 
     async def _refresh_experiments():  # type: ignore[no-untyped-def]
         choices = await list_experiment_choices(settings)

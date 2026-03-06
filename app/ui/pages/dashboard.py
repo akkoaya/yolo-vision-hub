@@ -8,6 +8,7 @@ import gradio as gr
 
 from app.config import Settings, get_settings
 from app.core.device import DeviceManager
+from app.ui.gradio_i18n import t, ts
 
 
 def _status_color(status: str) -> str:
@@ -98,32 +99,32 @@ def build_dashboard_page() -> None:
             # If an event loop is already running, fall back to empty.
             return []
 
-    gr.Markdown("## System Status")
-    gr.JSON(label="Devices", value=get_device_summary, every=5, open=False)
+    gr.Markdown(t("## System Status"))
+    gr.JSON(label=t("Devices"), value=get_device_summary, every=5, open=False)
 
     with gr.Row():
         active_jobs = gr.Number(
-            label="Active training jobs",
+            label=t("Active training jobs"),
             precision=0,
             interactive=False,
             value=lambda: count_active_jobs(_jobs_sync()),
             every=5,
         )
 
-    gr.Markdown("## Recent Activity")
+    gr.Markdown(t("## Recent Activity"))
     recent_html = gr.HTML(value=lambda: render_recent_jobs_html(_jobs_sync()), every=5)
 
-    gr.Markdown("## Quick Start")
+    gr.Markdown(t("## Quick Start"))
     with gr.Row():
-        go_train = gr.Button("Training", variant="secondary")
-        go_infer = gr.Button("Inference", variant="secondary")
-    quick_msg = gr.Markdown("Use the tabs above to switch to Training or Inference.")
+        go_train = gr.Button(t("Training"), variant="secondary")
+        go_infer = gr.Button(t("Inference"), variant="secondary")
+    quick_msg = gr.Markdown(t("Use the tabs above to switch to Training or Inference."))
 
     def _train_msg():  # type: ignore[no-untyped-def]
-        return "Go to the **Training** tab → **Configuration** to start a job."
+        return ts("Go to the **Training** tab → **Configuration** to start a job.")
 
     def _infer_msg():  # type: ignore[no-untyped-def]
-        return "Go to the **Inference** tab to run image/video/batch inference."
+        return ts("Go to the **Inference** tab to run image/video/batch inference.")
 
     go_train.click(_train_msg, inputs=[], outputs=[quick_msg])
     go_infer.click(_infer_msg, inputs=[], outputs=[quick_msg])

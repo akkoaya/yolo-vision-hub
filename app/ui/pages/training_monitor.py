@@ -11,6 +11,7 @@ from app.config import Settings, get_settings
 from app.services import training_service
 from app.ui.components.log_viewer import build_log_viewer
 from app.ui.components.metric_chart import new_metrics_history, render_metrics_plot, update_metrics_history
+from app.ui.gradio_i18n import t, ts
 
 
 def _decode_redis_item(item: Any) -> str:
@@ -199,20 +200,20 @@ async def cancel_training_job(settings: Settings, *, job_id: int) -> dict[str, A
 
 
 def build_training_monitor_page() -> None:
-    gr.Markdown("## Monitor")
-    gr.Markdown("Provide a Job ID (recommended) or a Task ID to start monitoring.")
+    gr.Markdown(t("## Monitor"))
+    gr.Markdown(t("Provide a Job ID (recommended) or a Task ID to start monitoring."))
 
     with gr.Row():
-        job_id = gr.Number(label="Job ID", precision=0, minimum=1)
-        task_id = gr.Textbox(label="Task ID", placeholder="Celery task id (optional if Job ID is set)")
+        job_id = gr.Number(label=t("Job ID"), precision=0, minimum=1)
+        task_id = gr.Textbox(label=t("Task ID"), placeholder=t("Celery task id (optional if Job ID is set)"))
 
     with gr.Row():
-        start = gr.Button("Start Monitor", variant="primary")
-        cancel = gr.Button("Cancel Training", variant="stop")
+        start = gr.Button(t("Start Monitor"), variant="primary")
+        cancel = gr.Button(t("Cancel Training"), variant="stop")
 
-    status = gr.Textbox(label="Status", value="", interactive=False)
+    status = gr.Textbox(label=t("Status"), value="", interactive=False)
     slider_kwargs = {
-        "label": "Progress (%)",
+        "label": t("Progress (%)"),
         "minimum": 0,
         "maximum": 100,
         "value": 0,
@@ -223,7 +224,7 @@ def build_training_monitor_page() -> None:
         progress = gr.Slider(**slider_kwargs, show_reset_button=False)
     except TypeError:
         progress = gr.Slider(**slider_kwargs)
-    plot = gr.Plot(label="Loss / Metrics")
+    plot = gr.Plot(label=t("Loss / Metrics"))
     logs = build_log_viewer(lines=18)
 
     async def _monitor(job_id_val: float | None, task_id_val: str):  # type: ignore[no-untyped-def]
@@ -234,7 +235,7 @@ def build_training_monitor_page() -> None:
             task_id=task_id_val,
         ):
             yield (
-                s,
+                ts(s),
                 p,
                 fig,
                 txt,
@@ -249,5 +250,5 @@ def build_training_monitor_page() -> None:
         settings = get_settings()
         return await cancel_training_job(settings, job_id=int(job_id_val))
 
-    cancel_result = gr.JSON(label="Cancel result")
+    cancel_result = gr.JSON(label=t("Cancel result"))
     cancel.click(_cancel, inputs=[job_id], outputs=[cancel_result])

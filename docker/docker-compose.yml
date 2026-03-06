@@ -12,6 +12,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
 
   redis:
     image: redis:7-alpine
@@ -23,7 +25,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
   app:
     build:
       context: ..

@@ -4,6 +4,7 @@ import asyncio
 from types import SimpleNamespace
 
 from app.config import Settings
+from app.ui.gradio_i18n import zh
 from app.ui.pages.export import (
     get_download_file,
     get_export_history,
@@ -23,7 +24,7 @@ def test_list_experiment_choices_formats_labels(monkeypatch) -> None:
 
     settings = Settings(_env_file=())
     choices = asyncio.run(list_experiment_choices(settings, limit=10))
-    assert choices == [("#1 yolo (completed)", 1)]
+    assert choices == [(f"#1 yolo ({zh('completed')})", 1)]
 
 
 def test_resolve_export_formats_filters_plugin_formats(monkeypatch) -> None:
@@ -134,4 +135,3 @@ def test_get_download_file_returns_none_on_error(monkeypatch) -> None:
 
     settings = Settings(_env_file=())
     assert asyncio.run(get_download_file(settings, job_id=1)) is None
-

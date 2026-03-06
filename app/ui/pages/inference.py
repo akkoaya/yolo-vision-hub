@@ -9,8 +9,9 @@ import gradio as gr
 
 from app.core.device import DeviceManager
 from app.core.inferencer import predict_single_image
-from app.utils.visualization import annotate_prediction_on_image
 from app.ui.components.model_selector import render_model_selector
+from app.ui.gradio_i18n import localize_headers, t, ts
+from app.utils.visualization import annotate_prediction_on_image
 
 
 _SUPPORTED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp"}
@@ -174,19 +175,19 @@ def stream_batch_inference(
 
 
 def build_inference_page() -> None:
-    model = render_model_selector(label="Model")
-    device = gr.Dropdown(label="Device", choices=_device_choices(), value="cpu")
+    model = render_model_selector(label=t("Model"))
+    device = gr.Dropdown(label=t("Device"), choices=_device_choices(), value="cpu")
 
     with gr.Tabs():
-        with gr.TabItem("Image"):
-            image_in = gr.Image(label="Image", type="pil")
-            run = gr.Button("Run Inference", variant="primary")
-            error = gr.Textbox(label="Error", interactive=False)
+        with gr.TabItem(t("Image")):
+            image_in = gr.Image(label=t("Image"), type="pil")
+            run = gr.Button(t("Run Inference"), variant="primary")
+            error = gr.Textbox(label=t("Error"), interactive=False)
 
-            annotated_out = gr.Image(label="Annotated", type="pil")
-            pred_json = gr.JSON(label="Prediction")
+            annotated_out = gr.Image(label=t("Annotated"), type="pil")
+            pred_json = gr.JSON(label=t("Prediction"))
             pred_table = gr.Dataframe(
-                headers=["idx", "cls", "conf", "x1", "y1", "x2", "y2"],
+                headers=localize_headers(["idx", "cls", "conf", "x1", "y1", "x2", "y2"]),
                 datatype=["number", "str", "number", "number", "number", "number", "number"],
                 row_count=(0, "dynamic"),
                 col_count=(7, "fixed"),
@@ -196,7 +197,7 @@ def build_inference_page() -> None:
 
             def _run_image(m: str, d: str, img):  # type: ignore[no-untyped-def]
                 if img is None:
-                    return None, {}, [], "No image provided"
+                    return None, {}, [], ts("No image provided")
                 try:
                     annotated, rows, pred = run_image_inference(model=m, device=d, image=img)
                 except Exception as e:
@@ -209,15 +210,15 @@ def build_inference_page() -> None:
                 outputs=[annotated_out, pred_json, pred_table, error],
             )
 
-        with gr.TabItem("Video"):
-            video_in = gr.Video(label="Video")
-            run_video = gr.Button("Run Video Inference", variant="primary")
-            video_err = gr.Textbox(label="Error", interactive=False)
-            video_out = gr.Video(label="Annotated video")
+        with gr.TabItem(t("Video")):
+            video_in = gr.Video(label=t("Video"))
+            run_video = gr.Button(t("Run Video Inference"), variant="primary")
+            video_err = gr.Textbox(label=t("Error"), interactive=False)
+            video_out = gr.Video(label=t("Annotated video"))
 
             def _run_video(m: str, d: str, v):  # type: ignore[no-untyped-def]
                 if not v:
-                    return None, "No video provided"
+                    return None, ts("No video provided")
                 try:
                     return run_video_inference(model=m, device=d, video_path=str(v)), ""
                 except Exception as e:
@@ -225,17 +226,17 @@ def build_inference_page() -> None:
 
             run_video.click(_run_video, inputs=[model, device, video_in], outputs=[video_out, video_err])
 
-        with gr.TabItem("Batch"):
-            in_dir = gr.Textbox(label="Input folder", placeholder="Path to image folder")
-            out_dir = gr.Textbox(label="Output folder", value=str(Path("runs") / "batch_inference"))
-            run_batch = gr.Button("Run Batch Inference", variant="primary")
-            progress = gr.Slider(label="Progress", minimum=0, maximum=100, value=0, interactive=False)
-            info = gr.Textbox(label="Info", interactive=False)
+        with gr.TabItem(t("Batch")):
+            in_dir = gr.Textbox(label=t("Input folder"), placeholder=t("Path to image folder"))
+            out_dir = gr.Textbox(label=t("Output folder"), value=str(Path("runs") / "batch_inference"))
+            run_batch = gr.Button(t("Run Batch Inference"), variant="primary")
+            progress = gr.Slider(label=t("Progress"), minimum=0, maximum=100, value=0, interactive=False)
+            info = gr.Textbox(label=t("Info"), interactive=False)
             json_out = gr.Textbox(label="predictions.json", interactive=False)
-            gallery = gr.Gallery(label="Results", columns=4, height=300)
+            gallery = gr.Gallery(label=t("Results"), columns=4, height=300)
 
             def _run_batch(m: str, d: str, input_dir: str, output_dir: str):  # type: ignore[no-untyped-def]
-                yield 0, [], "starting", ""
+                yield 0, [], ts("starting"), ""
                 try:
                     for p, g, msg, jp in stream_batch_inference(
                         model=m,

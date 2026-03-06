@@ -6,6 +6,7 @@ from typing import Any
 
 import gradio as gr
 
+from app.ui.gradio_i18n import t, ts
 from app.utils.dataset_detection import detect_dataset_format, extract_dataset_archive
 from app.utils.dataset_ops import (
     class_distribution_plot,
@@ -43,21 +44,21 @@ def process_dataset_inputs(archive_path: str | None, local_path: str | None, *, 
 
 
 def build_dataset_page() -> None:
-    gr.Markdown("## Dataset Upload & Format Detection")
+    gr.Markdown(t("## Dataset Upload & Format Detection"))
 
     archive = gr.File(
-        label="Dataset archive",
+        label=t("Dataset archive"),
         file_types=[".zip", ".tar", ".tar.gz", ".tgz"],
         file_count="single",
         type="filepath",
     )
-    local_path = gr.Textbox(label="Local dataset path (optional)")
-    output_root = gr.Textbox(label="Extraction root", value=_default_output_dir())
-    run = gr.Button("Detect format", variant="primary")
+    local_path = gr.Textbox(label=t("Local dataset path (optional)"))
+    output_root = gr.Textbox(label=t("Extraction root"), value=_default_output_dir())
+    run = gr.Button(t("Detect format"), variant="primary")
 
-    dataset_dir = gr.Textbox(label="Dataset directory", interactive=True)
-    detected_format = gr.Textbox(label="Detected format", interactive=False)
-    result = gr.JSON(label="Result")
+    dataset_dir = gr.Textbox(label=t("Dataset directory"), interactive=True)
+    detected_format = gr.Textbox(label=t("Detected format"), interactive=False)
+    result = gr.JSON(label=t("Result"))
 
     def _run(archive_path: str | None, local: str, out_root: str):  # type: ignore[no-untyped-def]
         try:
@@ -76,18 +77,18 @@ def build_dataset_page() -> None:
     run.click(_run, inputs=[archive, local_path, output_root], outputs=[result, dataset_dir, detected_format])
 
     with gr.Tabs():
-        with gr.TabItem("Preview"):
+        with gr.TabItem(t("Preview")):
             with gr.Row():
-                page = gr.Number(label="Page", precision=0, value=1)
-                page_size = gr.Number(label="Page size", precision=0, value=8)
-                refresh_preview = gr.Button("Load preview", variant="primary")
-            preview_err = gr.Textbox(label="Error", interactive=False)
-            preview_info = gr.JSON(label="Info")
-            gallery = gr.Gallery(label="Images", columns=4, height=320)
+                page = gr.Number(label=t("Page"), precision=0, value=1)
+                page_size = gr.Number(label=t("Page size"), precision=0, value=8)
+                refresh_preview = gr.Button(t("Load preview"), variant="primary")
+            preview_err = gr.Textbox(label=t("Error"), interactive=False)
+            preview_info = gr.JSON(label=t("Info"))
+            gallery = gr.Gallery(label=t("Images"), columns=4, height=320)
 
             def _preview(path: str, fmt: str, page_val: float, size_val: float):  # type: ignore[no-untyped-def]
                 if not path.strip():
-                    return [], {}, "Dataset directory not set"
+                    return [], {}, ts("Dataset directory not set")
                 try:
                     fmt_val = fmt.strip() or detect_dataset_format(path)
                     imgs, info = preview_dataset_page(path, fmt=fmt_val, page=int(page_val), page_size=int(size_val))
@@ -101,15 +102,15 @@ def build_dataset_page() -> None:
                 outputs=[gallery, preview_info, preview_err],
             )
 
-        with gr.TabItem("Stats"):
-            refresh_stats = gr.Button("Compute stats", variant="primary")
-            stats_err = gr.Textbox(label="Error", interactive=False)
-            stats_plot = gr.Plot(label="Class distribution")
-            stats_json = gr.JSON(label="Stats")
+        with gr.TabItem(t("Stats")):
+            refresh_stats = gr.Button(t("Compute stats"), variant="primary")
+            stats_err = gr.Textbox(label=t("Error"), interactive=False)
+            stats_plot = gr.Plot(label=t("Class distribution"))
+            stats_json = gr.JSON(label=t("Stats"))
 
             def _stats(path: str, fmt: str):  # type: ignore[no-untyped-def]
                 if not path.strip():
-                    return None, {}, "Dataset directory not set"
+                    return None, {}, ts("Dataset directory not set")
                 try:
                     fmt_val = fmt.strip() or detect_dataset_format(path)
                     stats = compute_dataset_stats(path, fmt=fmt_val)
@@ -120,12 +121,12 @@ def build_dataset_page() -> None:
 
             refresh_stats.click(_stats, inputs=[dataset_dir, detected_format], outputs=[stats_plot, stats_json, stats_err])
 
-        with gr.TabItem("Convert"):
-            gr.Markdown("Supported: COCO → YOLO, YOLO → COCO, VOC → YOLO (outputs a new dataset directory)")
-            convert_output_root = gr.Textbox(label="Output root", value=str(Path("runs") / "dataset_conversions"))
-            target_format = gr.Dropdown(label="Target format", choices=["yolo", "coco"], value="yolo")
-            convert_btn = gr.Button("Convert", variant="primary")
-            convert_result = gr.JSON(label="Conversion result")
+        with gr.TabItem(t("Convert")):
+            gr.Markdown(t("Supported: COCO → YOLO, YOLO → COCO, VOC → YOLO (outputs a new dataset directory)"))
+            convert_output_root = gr.Textbox(label=t("Output root"), value=str(Path("runs") / "dataset_conversions"))
+            target_format = gr.Dropdown(label=t("Target format"), choices=["yolo", "coco"], value="yolo")
+            convert_btn = gr.Button(t("Convert"), variant="primary")
+            convert_result = gr.JSON(label=t("Conversion result"))
 
             def _convert(path: str, fmt: str, target: str, out_root: str):  # type: ignore[no-untyped-def]
                 if not path.strip():
@@ -160,9 +161,9 @@ def build_dataset_page() -> None:
                 outputs=[convert_result, dataset_dir, detected_format],
             )
 
-        with gr.TabItem("Versions"):
-            refresh_versions = gr.Button("Refresh versions", variant="primary")
-            versions = gr.JSON(label="Version history")
+        with gr.TabItem(t("Versions")):
+            refresh_versions = gr.Button(t("Refresh versions"), variant="primary")
+            versions = gr.JSON(label=t("Version history"))
 
             def _versions(path: str):  # type: ignore[no-untyped-def]
                 if not path.strip():

@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 import app.main as main
+from app.ui.gradio_i18n import UI_I18N
 
 
 async def _always_true(*args, **kwargs):  # type: ignore[no-untyped-def]
@@ -69,3 +70,32 @@ def test_error_format_for_500(monkeypatch) -> None:
         res = client.get("/boom")
         assert res.status_code == 500
         assert res.json()["error"]["code"] == "INTERNAL_SERVER_ERROR"
+
+
+def test_mount_gradio_passes_i18n_instance(monkeypatch) -> None:
+    import gradio as gr
+    from fastapi import FastAPI
+
+    import app.ui.app as ui_app
+
+    app = FastAPI()
+    fake_demo = object()
+    captured: dict[str, object] = {}
+
+    monkeypatch.setattr(ui_app, "create_gradio_app", lambda: fake_demo)
+
+    def _fake_mount(app_obj, blocks, path, **kwargs):  # type: ignore[no-untyped-def]
+        captured["app"] = app_obj
+        captured["blocks"] = blocks
+        captured["path"] = path
+        captured["kwargs"] = kwargs
+        return app_obj
+
+    monkeypatch.setattr(gr, "mount_gradio_app", _fake_mount)
+
+    mounted = main.mount_gradio(app)
+    assert mounted is app
+    assert captured["blocks"] is fake_demo
+    assert captured["path"] == "/"
+    assert isinstance(captured["kwargs"], dict)
+    assert captured["kwargs"]["i18n"] is UI_I18N
