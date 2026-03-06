@@ -9,6 +9,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from app.config import normalize_runtime_service_url
 from app.models.base import Base
 import app.models  # noqa: F401
 
@@ -23,7 +24,7 @@ target_metadata = Base.metadata
 
 def _get_database_url() -> str:
     x_args = context.get_x_argument(as_dictionary=True)
-    return (
+    return normalize_runtime_service_url(
         x_args.get("db_url")
         or os.environ.get("DATABASE_URL")
         or config.get_main_option("sqlalchemy.url")
@@ -74,4 +75,3 @@ if context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
-

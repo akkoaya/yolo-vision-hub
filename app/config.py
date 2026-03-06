@@ -5,13 +5,46 @@ import secrets
 from functools import lru_cache
 import json
 from typing import Any, Literal
+from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 def _generate_jwt_secret() -> SecretStr:
     return SecretStr(secrets.token_urlsafe(48))
+
+
+_COMPOSE_SERVICE_HOST_FALLBACKS = {
+    "postgres": "localhost",
+    "redis": "localhost",
+}
+
+
+def _is_running_in_container() -> bool:
+    return os.path.exists("/.dockerenv")
+
+
+def normalize_runtime_service_url(url: str) -> str:
+    if not url or _is_running_in_container():
+        return url
+
+    parsed = urlsplit(url)
+    hostname = parsed.hostname
+    replacement_host = _COMPOSE_SERVICE_HOST_FALLBACKS.get(hostname or "")
+    if replacement_host is None:
+        return url
+
+    userinfo = ""
+    if parsed.username is not None:
+        userinfo = parsed.username
+        if parsed.password is not None:
+            userinfo = f"{userinfo}:{parsed.password}"
+        userinfo = f"{userinfo}@"
+
+    port = f":{parsed.port}" if parsed.port is not None else ""
+    netloc = f"{userinfo}{replacement_host}{port}"
+    return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
 
 
 class Settings(BaseSettings):
@@ -61,6 +94,12 @@ class Settings(BaseSettings):
                 return json.loads(s)
             return [p.strip() for p in s.split(",") if p.strip()]
         return v
+
+    @model_validator(mode="after")
+    def _normalize_service_urls(self) -> "Settings":
+        self.database_url = normalize_runtime_service_url(self.database_url)
+        self.redis_url = normalize_runtime_service_url(self.redis_url)
+        return self
 
 
 def load_settings(*, env_file: str | tuple[str, ...] | None = None) -> Settings:

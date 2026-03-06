@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import app.config as config_module
 from app.config import load_settings
 
 
@@ -30,3 +31,23 @@ def test_load_settings_from_dotenv(tmp_path, monkeypatch) -> None:
 
     s = load_settings(env_file=str(dotenv_path))
     assert s.database_url.endswith("/from_env_file")
+
+
+def test_load_settings_rewrites_compose_hosts_outside_container(monkeypatch) -> None:
+    monkeypatch.setattr(config_module, "_is_running_in_container", lambda: False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://postgres:postgres@postgres:5432/db1")
+    monkeypatch.setenv("REDIS_URL", "redis://redis:6379/9")
+
+    s = load_settings(env_file=())
+    assert s.database_url == "postgresql+asyncpg://postgres:postgres@localhost:5432/db1"
+    assert s.redis_url == "redis://localhost:6379/9"
+
+
+def test_load_settings_keeps_compose_hosts_inside_container(monkeypatch) -> None:
+    monkeypatch.setattr(config_module, "_is_running_in_container", lambda: True)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://postgres:postgres@postgres:5432/db1")
+    monkeypatch.setenv("REDIS_URL", "redis://redis:6379/9")
+
+    s = load_settings(env_file=())
+    assert s.database_url == "postgresql+asyncpg://postgres:postgres@postgres:5432/db1"
+    assert s.redis_url == "redis://redis:6379/9"
