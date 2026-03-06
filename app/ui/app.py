@@ -15,7 +15,7 @@ from app.ui.pages.training_monitor import build_training_monitor_page
 def create_gradio_app() -> gr.Blocks:
     theme = gr.themes.Soft()
 
-    with gr.Blocks(title=t("YOLO26 Vision Hub"), theme=theme, analytics_enabled=False) as demo:
+    with gr.Blocks(title="yolo-vision-hub", theme=theme, analytics_enabled=False) as demo:
         gr.Markdown(t("# YOLO26 Vision Hub"))
 
         with gr.Tabs():
