@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "yolo26-vision-hub"
 version = "0.1.0"
 description = "Web-based visual training platform for YOLO26 and other vision models."
+license = {text = "MIT"}
 requires-python = ">=3.10"
 dependencies = [
   "pydantic>=2.0",

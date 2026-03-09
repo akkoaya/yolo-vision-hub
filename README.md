@@ -1,73 +1,198 @@
 # YOLO26 Vision Hub
 
-[中文说明](README.zh-CN.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688.svg)](https://fastapi.tiangolo.com)
+[![Gradio](https://img.shields.io/badge/Gradio-5.0+-orange.svg)](https://www.gradio.app)
 
-Greenfield project: FastAPI backend + Gradio UI for training, exporting, and running inference on YOLO26 and other vision models.
+[English](README.md) | [中文](README.zh-CN.md)
 
-## Docker (CPU)
+A web-based AI model training and inference platform built with **FastAPI** + **Gradio**. Train, export, and run inference on YOLO26 and other computer vision models through an intuitive browser UI.
 
-1. Copy `.env.example` to `.env` (optional, defaults are provided in compose).
-2. Start stack (FastAPI + Gradio UI, Postgres, Redis, Nginx):
+## Features
 
-   `docker compose -f docker/docker-compose.yml up --build`
+- **Multi-Model Support** — Extensible plugin architecture supporting YOLO26 (Ultralytics), MMDetection, MMSegmentation, and PaddleOCR
+- **End-to-End Workflow** — Dataset management, model training, export, and inference in one platform
+- **Real-Time Monitoring** — Live training logs and metrics streaming via WebSocket
+- **Experiment Tracking** — Built-in SwanLab integration for experiment comparison and history
+- **Bilingual UI** — English and Simplified Chinese interface with i18n support
+- **GPU Management** — Automatic GPU lock manager for multi-job scheduling
+- **Production Ready** — Docker Compose deployment with Nginx, PostgreSQL, and Redis
 
-3. Open `http://localhost:8080/` (Nginx) or `http://localhost:7860/` (direct app).
-   - If `8080` is already in use, set `NGINX_PORT` (e.g. `NGINX_PORT=8081` via `.env`).
+## Architecture
 
-### Build images
+```
+Browser (Gradio UI)
+    │
+    ▼
+Nginx (reverse proxy)
+    │
+    ▼
+FastAPI Application
+├── REST API (/api/v1/*)
+├── WebSocket (/ws/training/{task_id})
+└── Gradio UI (/)
 
-- CPU: `docker build -f docker/Dockerfile -t vision-hub:cpu .`
-- GPU: `docker build -f docker/Dockerfile.gpu -t vision-hub:gpu .`
+Background:
+├── Celery Workers (training jobs)
+└── SwanLab (experiment tracking)
 
-## Local development
+Storage:
+├── PostgreSQL (users, projects, experiments)
+└── Redis (task queue, real-time logs)
+```
 
-Prereqs: Python 3.10+, Docker (for Postgres/Redis).
+## Quick Start
 
-### 1) Create venv + install
+### Docker (Recommended)
 
-- Windows (PowerShell):
-  - `py -3.10 -m venv .venv`
-  - `.\.venv\Scripts\Activate.ps1`
-- Linux/macOS:
-  - `python3.10 -m venv .venv`
-  - `source .venv/bin/activate`
+```bash
+# 1. Clone the repository
+git clone https://github.com/<your-username>/yolo26-vision-hub.git
+cd yolo26-vision-hub
 
-Install editable + dev extras:
+# 2. (Optional) Configure environment
+cp .env.example .env
 
-- `python -m pip install -U pip`
-- `python -m pip install -e ".[fastapi,gradio,redis,sqlalchemy,celery,alembic,dev]"`
+# 3. Start the full stack
+docker compose -f docker/docker-compose.yml up --build
+```
 
-Optional (training/inference + tracking):
+Open `http://localhost:8080/` (Nginx) or `http://localhost:7860/` (direct).
 
-- `python -m pip install -e ".[ultralytics,torch,swanlab]"`
+> If port `8080` is in use, set `NGINX_PORT=8081` in `.env`.
 
-### 2) Start Postgres + Redis
+#### GPU Support
 
-- `docker compose -f docker/docker-compose.yml up -d postgres redis`
+```bash
+docker build -f docker/Dockerfile.gpu -t vision-hub:gpu .
+docker compose -f docker/docker-compose.yml up --build
+```
 
-### 3) Configure env vars + migrate DB
+Requires NVIDIA drivers and [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) on the host.
 
-Create a local `.env` (see `.env.example`) or set env vars, e.g. (PowerShell):
+### Local Development
 
-- `$env:ENVIRONMENT = "development"`
-- `$env:DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:5432/vision_hub"`
-- `$env:REDIS_URL = "redis://localhost:6379/0"`
+**Prerequisites:** Python 3.10+, Docker (for PostgreSQL and Redis)
 
-Run migrations:
+```bash
+# 1. Create virtual environment
+python3.10 -m venv .venv
+source .venv/bin/activate  # Linux/macOS
+# .\.venv\Scripts\Activate.ps1  # Windows PowerShell
 
-- `alembic upgrade head`
+# 2. Install dependencies
+pip install -U pip
+pip install -e ".[fastapi,gradio,redis,sqlalchemy,celery,alembic,dev]"
 
-### 4) Run app (hot reload)
+# Optional: training/inference capabilities
+pip install -e ".[ultralytics,torch,swanlab]"
 
-- `uvicorn app.main:create_app --factory --reload --host 0.0.0.0 --port 7860`
+# 3. Start databases
+docker compose -f docker/docker-compose.yml up -d postgres redis
 
-URLs:
+# 4. Run database migrations
+alembic upgrade head
 
-- UI: `http://localhost:7860/`
-- API docs: `http://localhost:7860/docs`
-- Health: `http://localhost:7860/health`
+# 5. Start the application
+uvicorn app.main:create_app --factory --reload --host 0.0.0.0 --port 7860
+```
 
-### 5) Run Celery worker (optional, for async jobs)
+#### Start Celery Worker (optional, for async training jobs)
 
-- Windows: `celery -A app.tasks.celery_app:celery_app worker -l info --pool=solo`
-- Linux/macOS: `celery -A app.tasks.celery_app:celery_app worker -l info`
+```bash
+# Linux/macOS
+celery -A app.tasks.celery_app:celery_app worker -l info
+
+# Windows
+celery -A app.tasks.celery_app:celery_app worker -l info --pool=solo
+```
+
+#### URLs
+
+| Service | URL |
+|---------|-----|
+| Web UI | `http://localhost:7860/` |
+| API Docs (Swagger) | `http://localhost:7860/docs` |
+| Health Check | `http://localhost:7860/health` |
+
+## Configuration
+
+All settings are configured via environment variables. See [`.env.example`](.env.example) for the full list.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DATABASE_URL` | `postgresql+asyncpg://...` | PostgreSQL connection string |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis connection string |
+| `JWT_SECRET` | *(auto-generated)* | JWT signing key (set explicitly in production) |
+| `CORS_ORIGINS` | localhost variants | Allowed CORS origins |
+| `SWANLAB_MODE` | `disabled` | Experiment tracking: `disabled` / `cloud` / `local` |
+| `LOG_LEVEL` | `INFO` | Logging level |
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| Backend | FastAPI, Uvicorn, Celery |
+| Frontend | Gradio 5.0+ |
+| Database | PostgreSQL 16, SQLAlchemy 2.0 (async) |
+| Cache / Broker | Redis 7 |
+| ML Frameworks | Ultralytics (YOLO26), MMDetection, MMSegmentation, PaddleOCR |
+| Experiment Tracking | SwanLab |
+| Auth | JWT (python-jose) + Bcrypt |
+| Migrations | Alembic |
+| Containerization | Docker, Docker Compose, Nginx |
+| Dev Tools | Pytest, Ruff |
+
+## Project Structure
+
+```
+.
+├── app/
+│   ├── api/v1/          # REST API endpoints
+│   ├── core/            # Inference engine, device management
+│   ├── models/          # SQLAlchemy ORM models
+│   ├── services/        # Business logic layer
+│   ├── tasks/           # Celery async workers
+│   ├── plugins/         # Model plugins (YOLO, MMDet, MMSeg, PaddleOCR)
+│   ├── ui/              # Gradio interface & pages
+│   ├── utils/           # Logging, visualization utilities
+│   ├── config.py        # Pydantic settings
+│   └── main.py          # FastAPI app factory
+├── alembic/             # Database migrations
+├── docker/              # Dockerfiles & Compose
+├── tests/               # Test suite
+├── .env.example         # Environment template
+├── pyproject.toml       # Project metadata & dependencies
+└── LICENSE              # MIT License
+```
+
+## Supported Models
+
+| Framework | Models |
+|-----------|--------|
+| Ultralytics | YOLO26 (detection, segmentation, classification) |
+| MMDetection | Faster R-CNN, SSD, FCOS |
+| MMSegmentation | DeepLabV3+, SegFormer, UNet |
+| PaddleOCR | Text detection & recognition |
+
+## Contributing
+
+Contributions are welcome! Please follow these steps:
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+Please make sure your code passes linting before submitting:
+
+```bash
+ruff check .
+ruff format --check .
+```
+
+## License
+
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
