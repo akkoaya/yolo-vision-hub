@@ -103,6 +103,22 @@ def load_coco_index(coco_json_path: Path) -> CocoIndex:
     )
 
 
+def _resolve_coco_image_path(dataset_dir: Path, *, coco_json_path: Path, file_name: str) -> Path | None:
+    file_path = Path(file_name)
+
+    candidates: list[Path] = [
+        coco_json_path.parent / file_path,
+        dataset_dir / file_path,
+    ]
+    if file_path.parts and file_path.parts[0].lower() == "images":
+        stripped = Path(*file_path.parts[1:]) if len(file_path.parts) > 1 else Path(file_path.name)
+        candidates.extend([coco_json_path.parent / stripped, dataset_dir / stripped])
+    else:
+        candidates.extend([coco_json_path.parent / "images" / file_path, dataset_dir / "images" / file_path])
+
+    return next((p for p in candidates if p.exists() and p.is_file()), None)
+
+
 def _require_pil():  # type: ignore[no-untyped-def]
     from PIL import Image, ImageDraw
 
@@ -257,6 +273,7 @@ def preview_dataset_page(
     offset = (page - 1) * page_size
 
     images: list[Path] = []
+    coco_images: list[tuple[Path, str]] = []
     coco_index: CocoIndex | None = None
     yolo_class_names: list[str] | None = None
     if fmt == "coco":
@@ -264,17 +281,23 @@ def preview_dataset_page(
         if coco_json is None:
             raise ValueError("COCO annotation JSON not found")
         coco_index = load_coco_index(coco_json)
-        base = coco_json.parent
         for file_name in sorted(coco_index.image_id_by_file.keys()):
-            images.append((base / file_name) if (base / file_name).exists() else (root / file_name))
+            resolved = _resolve_coco_image_path(root, coco_json_path=coco_json, file_name=file_name)
+            if resolved is not None:
+                coco_images.append((resolved, file_name))
     else:
         images = sorted(list(_iter_images(root)))
 
-    total = len(images)
-    selected = images[offset : offset + page_size]
+    total = len(coco_images) if fmt == "coco" else len(images)
+    selected = (coco_images[offset : offset + page_size] if fmt == "coco" else images[offset : offset + page_size])
     out_images: list[Any] = []
 
-    for img_path in selected:
+    for item in selected:
+        if fmt == "coco":
+            img_path, coco_file_name = item
+        else:
+            img_path = item
+            coco_file_name = None
         img = Image.open(img_path).convert("RGB")
         w, h = img.size
         boxes: list[dict[str, Any]] = []
@@ -287,13 +310,7 @@ def preview_dataset_page(
                 boxes = _parse_yolo_labels_with_names(label_path, img_w=w, img_h=h, class_names=yolo_class_names)
 
         elif fmt == "coco" and coco_index is not None:
-            # resolve by file_name relative to coco json parent if possible
-            file_name = None
-            try:
-                file_name = str(img_path.relative_to(coco_json.parent))  # type: ignore[name-defined]
-            except Exception:
-                file_name = img_path.name
-            img_id = coco_index.image_id_by_file.get(file_name) or coco_index.image_id_by_file.get(img_path.name)
+            img_id = coco_index.image_id_by_file.get(str(coco_file_name or "")) or coco_index.image_id_by_file.get(img_path.name)
             if img_id is not None:
                 for ann in coco_index.anns_by_image.get(int(img_id), []):
                     bbox = ann.get("bbox") or []

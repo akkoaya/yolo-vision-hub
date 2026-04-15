@@ -65,11 +65,12 @@ docker compose -f docker/docker-compose.yml up --build
 #### GPU 支持
 
 ```bash
-docker build -f docker/Dockerfile.gpu -t vision-hub:gpu .
-docker compose -f docker/docker-compose.yml up --build
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.gpu.yml up --build
 ```
 
-需要主机已安装 NVIDIA 驱动和 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html)。
+该命令会启动 Web 应用、Celery worker、PostgreSQL、Redis 和 Nginx，并为 GPU 镜像附带训练依赖（`ultralytics`、`torch`、`swanlab`）。
+
+需要主机已安装 NVIDIA 驱动和 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html)。如果需要切换 CUDA 轮子源，可在 `.env` 中覆盖 `TORCH_EXTRA_INDEX_URL`。
 
 ### 本地开发
 

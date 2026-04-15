@@ -96,3 +96,23 @@ def test_dependency_self_check_skips_plugin(caplog) -> None:
     assert registry.get_by_model("yolo26n").__class__ is _DummyPlugin
     with pytest.raises(PluginNotFoundError):
         registry.get_by_model("missingdeps-model")
+
+
+def test_get_by_model_discovers_plugins_when_registry_is_empty(monkeypatch) -> None:
+    import app.plugins.discovery as discovery_mod
+
+    registry = PluginRegistry()
+    registry.clear()
+
+    calls = {"count": 0}
+
+    def _fake_discover() -> None:
+        calls["count"] += 1
+        registry.register(_DummyPlugin())
+
+    monkeypatch.setattr(discovery_mod, "discover_plugins", _fake_discover)
+
+    plugin = registry.get_by_model("yolo26n")
+
+    assert plugin.__class__ is _DummyPlugin
+    assert calls["count"] == 1

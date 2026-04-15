@@ -86,12 +86,15 @@ async def stream_training_monitor(
     """
     Yield (status, progress_pct, plot_figure, logs_text, resolved_task_id).
     """
-
-    resolved_task_id, total_epochs, status = await resolve_monitoring_info(
-        settings,
-        job_id=job_id,
-        task_id=task_id,
-    )
+    try:
+        resolved_task_id, total_epochs, status = await resolve_monitoring_info(
+            settings,
+            job_id=job_id,
+            task_id=task_id,
+        )
+    except ValueError as e:
+        yield ("error", 0, render_metrics_plot(new_metrics_history()), str(e), "")
+        return
 
     import redis.asyncio as redis_async
 

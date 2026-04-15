@@ -17,15 +17,19 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 ARG EXTRAS="fastapi,gradio,redis,sqlalchemy,celery,alembic"
+ARG PIP_EXTRA_INDEX_URL=""
 
 COPY pyproject.toml README.md alembic.ini ./
 COPY app ./app
 COPY alembic ./alembic
 
 RUN python -m pip install --upgrade pip \
-    && python -m pip install ".[${EXTRAS}]"
+    && if [ -n "${PIP_EXTRA_INDEX_URL}" ]; then \
+        python -m pip install --extra-index-url "${PIP_EXTRA_INDEX_URL}" ".[${EXTRAS}]"; \
+    else \
+        python -m pip install ".[${EXTRAS}]"; \
+    fi
 
 EXPOSE 7860
 
 CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "7860"]
-

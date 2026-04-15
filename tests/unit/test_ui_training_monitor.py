@@ -84,6 +84,26 @@ def test_stream_training_monitor_updates_progress_and_stops_on_completion(monkey
     assert any(progress == 40 for _status, progress, *_ in items)
 
 
+def test_stream_training_monitor_returns_error_when_identifiers_missing() -> None:
+    settings = Settings(_env_file=(), redis_url="redis://localhost:6379/0")
+
+    async def _collect():  # type: ignore[no-untyped-def]
+        items = []
+        async for item in stream_training_monitor(settings, job_id=None, task_id=None, idle_timeout_s=0.5):
+            items.append(item)
+        return items
+
+    items = asyncio.run(_collect())
+
+    assert len(items) == 1
+    status, progress, plot, message, resolved_task_id = items[0]
+    assert status == "error"
+    assert progress == 0
+    assert plot is not None
+    assert message == "Task ID is required (or provide a valid Job ID to resolve it)."
+    assert resolved_task_id == ""
+
+
 def test_cancel_training_job_delegates_to_service(monkeypatch) -> None:
     async def _fake_cancel_job(settings, job_id: int):  # type: ignore[no-untyped-def]
         return {"job_id": job_id, "status": "cancelling"}
@@ -93,4 +113,3 @@ def test_cancel_training_job_delegates_to_service(monkeypatch) -> None:
     settings = Settings(_env_file=())
     res = asyncio.run(cancel_training_job(settings, job_id=123))
     assert res["status"] == "cancelling"
-

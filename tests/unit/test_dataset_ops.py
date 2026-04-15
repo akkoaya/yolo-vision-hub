@@ -32,6 +32,28 @@ def test_preview_dataset_page_yolo_paginates(tmp_path: Path) -> None:
     assert info["total_images"] == 3
 
 
+def test_preview_dataset_page_coco_resolves_images_from_root_images_dir(tmp_path: Path) -> None:
+    images = tmp_path / "images"
+    ann_dir = tmp_path / "annotations" / "COCO_CV" / "Annotations"
+    images.mkdir(parents=True)
+    ann_dir.mkdir(parents=True)
+
+    img = Image.new("RGB", (16, 16), color=(255, 0, 0))
+    img.save(images / "a.jpg")
+
+    coco = {
+        "images": [{"id": 1, "file_name": "a.jpg", "width": 16, "height": 16}],
+        "annotations": [{"id": 1, "image_id": 1, "category_id": 1, "bbox": [1, 1, 8, 8]}],
+        "categories": [{"id": 1, "name": "fire"}],
+    }
+    (ann_dir / "train.json").write_text(json.dumps(coco), encoding="utf-8")
+
+    out, info = preview_dataset_page(tmp_path, fmt="coco", page=1, page_size=1)
+
+    assert len(out) == 1
+    assert info["total_images"] == 1
+
+
 def test_compute_dataset_stats_yolo_counts_classes(tmp_path: Path) -> None:
     images = tmp_path / "images"
     labels = tmp_path / "labels"

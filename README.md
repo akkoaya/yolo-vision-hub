@@ -65,11 +65,12 @@ Open `http://localhost:8080/` (Nginx) or `http://localhost:7860/` (direct).
 #### GPU Support
 
 ```bash
-docker build -f docker/Dockerfile.gpu -t vision-hub:gpu .
-docker compose -f docker/docker-compose.yml up --build
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.gpu.yml up --build
 ```
 
-Requires NVIDIA drivers and [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) on the host.
+This starts the web app, a Celery worker, PostgreSQL, Redis, and Nginx with the GPU image plus training extras (`ultralytics`, `torch`, `swanlab`).
+
+Requires NVIDIA drivers and [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) on the host. If you need a different CUDA wheel source, override `TORCH_EXTRA_INDEX_URL` in `.env`.
 
 ### Local Development
 

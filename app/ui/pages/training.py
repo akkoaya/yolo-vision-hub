@@ -236,15 +236,18 @@ async def submit_training_job(
 
     from app.services.training_service import create_training_job
 
-    job = await create_training_job(
-        settings,
-        model=model,
-        task=task,
-        dataset=dataset,
-        device=device,
-        params=params,
-        swanlab=swanlab,
-    )
+    try:
+        job = await create_training_job(
+            settings,
+            model=model,
+            task=task,
+            dataset=dataset,
+            device=device,
+            params=params,
+            swanlab=swanlab,
+        )
+    except ValueError as e:
+        return {"error": str(e)}
     return {"job_id": job.job_id, "task_id": job.task_id, "status": job.status}
 
 

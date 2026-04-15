@@ -1,0 +1,26 @@
+services:
+  app:
+    build:
+      dockerfile: docker/Dockerfile.gpu
+      args:
+        EXTRAS: ${GPU_APP_EXTRAS:-fastapi,gradio,redis,sqlalchemy,celery,alembic,ultralytics,torch,swanlab}
+        PIP_EXTRA_INDEX_URL: ${TORCH_EXTRA_INDEX_URL:-https://download.pytorch.org/whl/cu121}
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ${NVIDIA_VISIBLE_DEVICES:-all}
+      NVIDIA_DRIVER_CAPABILITIES: ${NVIDIA_DRIVER_CAPABILITIES:-compute,utility}
+    gpus:
+      - driver: nvidia
+        count: all
+
+  worker:
+    build:
+      dockerfile: docker/Dockerfile.gpu
+      args:
+        EXTRAS: ${GPU_APP_EXTRAS:-fastapi,gradio,redis,sqlalchemy,celery,alembic,ultralytics,torch,swanlab}
+        PIP_EXTRA_INDEX_URL: ${TORCH_EXTRA_INDEX_URL:-https://download.pytorch.org/whl/cu121}
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ${NVIDIA_VISIBLE_DEVICES:-all}
+      NVIDIA_DRIVER_CAPABILITIES: ${NVIDIA_DRIVER_CAPABILITIES:-compute,utility}
+    gpus:
+      - driver: nvidia
+        count: all

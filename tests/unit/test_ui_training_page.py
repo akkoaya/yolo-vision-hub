@@ -128,6 +128,33 @@ def test_submit_training_job_rejects_cloud_without_api_key(monkeypatch) -> None:
     assert "error" in res
 
 
+def test_submit_training_job_returns_backend_validation_error(monkeypatch) -> None:
+    async def _fake_create_training_job(settings, **kwargs):  # type: ignore[no-untyped-def]
+        raise ValueError("Dataset path must point to data.yaml")
+
+    import app.services.training_service as service_mod
+
+    monkeypatch.setattr(service_mod, "create_training_job", _fake_create_training_job)
+
+    settings = Settings(_env_file=())
+    res = asyncio.run(
+        submit_training_job(
+            settings=settings,
+            model="dummy-model",
+            task="detect",
+            dataset="runs/FASDD_CV/images",
+            device="cpu",
+            params={},
+            swanlab_mode="disabled",
+            swanlab_api_key="",
+            swanlab_project="vision-hub",
+            swanlab_experiment_name="exp-1",
+        )
+    )
+
+    assert res == {"error": "Dataset path must point to data.yaml"}
+
+
 def test_training_page_task_dropdown_uses_localized_choices() -> None:
     with gr.Blocks() as demo:
         build_training_page()

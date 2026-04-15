@@ -26,11 +26,25 @@ class PluginRegistry:
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._index = _Index(by_model={}, by_task={})
+            cls._instance._discovery_attempted = False
         return cls._instance
 
     def clear(self) -> None:
         self._index.by_model.clear()
         self._index.by_task.clear()
+        self._discovery_attempted = False
+
+    def _ensure_discovered(self) -> None:
+        if self._index.by_model or self._discovery_attempted:
+            return
+
+        self._discovery_attempted = True
+        try:
+            from app.plugins.discovery import discover_plugins
+
+            discover_plugins()
+        except Exception:
+            logger.exception("Plugin discovery failed")
 
     def register(self, plugin: BaseTrainerPlugin) -> None:
         try:
@@ -55,15 +69,18 @@ class PluginRegistry:
             self._index.by_task.setdefault(task, []).append(plugin)
 
     def get_by_model(self, model: str) -> BaseTrainerPlugin:
+        self._ensure_discovered()
         try:
             return self._index.by_model[model]
         except KeyError as e:
             raise PluginNotFoundError(f"No plugin found for model '{model}'") from e
 
     def get_by_task(self, task: str) -> list[BaseTrainerPlugin]:
+        self._ensure_discovered()
         return list(self._index.by_task.get(task, []))
 
     def list_all(self) -> list[BaseTrainerPlugin]:
+        self._ensure_discovered()
         seen: set[int] = set()
         plugins: list[BaseTrainerPlugin] = []
         for plugin in self._index.by_model.values():
